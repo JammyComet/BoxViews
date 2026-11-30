@@ -338,7 +338,7 @@ private suspend fun crearEscenarioOperativoDemo(dao: InventarioDao, preciosDao: 
     )
     ropa.forEachIndexed { i, item ->
         val pid = (i + 1).toLong()
-        dao.guardarProducto(Producto(pid, item.first, item.second, item.third, minimo = 6))
+        dao.guardarProducto(Producto(pid, item.first, item.second, item.third, minimo = 6, qrVinculado = item.first))
         // Las cajas ESPERADAS no alteran las existencias: esto es stock previo real del ejemplo.
         val totalesAlameda = listOf(42, 36, 30, 25, 26, 28, 21, 18, 24, 33)
         val totalesProvidencia = listOf(33, 29, 26, 23, 21, 25, 18, 19, 17, 27)

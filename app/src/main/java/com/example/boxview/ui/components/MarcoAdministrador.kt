@@ -30,6 +30,7 @@ fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, r
         listOf(
             EntradaMenu("Inicio", Destinos.AdminInicio.ruta, Icons.Default.Home),
             EntradaMenu("Bodegas", Destinos.AdminBodegas.ruta, Icons.Default.Warehouse),
+            EntradaMenu("Catálogo y edición", Destinos.AdminProductos.ruta, Icons.Default.QrCode),
             EntradaMenu("Personal", Destinos.AdminPersonal.ruta, Icons.Default.Group),
             EntradaMenu("Mínimos", Destinos.AdminMinimos.ruta, Icons.Default.Inventory2)
         )

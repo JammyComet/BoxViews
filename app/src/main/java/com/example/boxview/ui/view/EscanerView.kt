@@ -19,8 +19,11 @@ fun PantallaEscanerOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
     var abrirEscaner by remember { mutableStateOf(false) }
     // Datos observados por esta pantalla.
     val productos by vm.productos.collectAsState(initial = emptyList())
-    fun buscar(codigo: String) {
-        val producto = productos.firstOrNull { it.codigo.equals(codigo.trim(), ignoreCase = true) }
+    fun buscar(codigo: String, escaneoQr: Boolean = false) {
+        val producto = productos.firstOrNull {
+            if (escaneoQr) com.example.boxview.viewmodel.coincideQrVinculado(codigo, it.qrVinculado)
+            else it.codigo.equals(codigo.trim(), ignoreCase = true)
+        }
         if (producto != null) {
             vm.codigoEscaneado = producto.codigo
             ir(Destinos.Stock.ruta)
@@ -31,7 +34,7 @@ fun PantallaEscanerOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
     }
     if (abrirEscaner) ModalEscaner("Escanear producto en bodega", cerrar = { abrirEscaner = false }) { leido ->
         abrirEscaner = false
-        buscar(leido)
+        buscar(leido, escaneoQr = true)
     }
     ColumnaOperador {
         TituloSeccion("LECTURA", "Escanear producto")

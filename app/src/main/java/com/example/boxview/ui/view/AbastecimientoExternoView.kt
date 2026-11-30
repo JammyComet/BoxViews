@@ -34,12 +34,18 @@ private fun nombreEstadoExterno(estado: String) = when (estado) {
 private fun DetallesExternos(pedido: SolicitudExterna, vm: AbastecimientoExternoViewModel, productos: List<Producto>, destino: String) {
     // Datos observados por esta pantalla.
     val lineas by remember(pedido.id) { vm.lineas(pedido.id) }.collectAsState(initial = emptyList())
+    val productosSolicitud by remember(pedido.id) { vm.productosDeSolicitud(pedido.id) }
+        .collectAsState(initial = emptyList())
     Text("Solicitud #${pedido.id} · ${nombreEstadoExterno(pedido.estado)}", fontWeight = FontWeight.Bold)
     Text("Fecha: ${formatoFecha(pedido.fecha)}", style = MaterialTheme.typography.bodySmall)
     Text("Motivo: ${pedido.motivo}", style = MaterialTheme.typography.bodySmall)
     lineas.forEach { linea ->
-        val producto = productos.firstOrNull { it.id == linea.productoId }
-        Text("${producto?.nombre ?: "Producto #${linea.productoId}"} · ${linea.cantidad} unidades")
+        val producto = productosSolicitud.firstOrNull { it.id == linea.productoId }
+            ?: productos.firstOrNull { it.id == linea.productoId }
+        Text("${producto?.codigo ?: "#${linea.productoId}"} · ${producto?.nombre ?: "Producto"} · ${linea.cantidad} unidades")
+        if (producto?.pendienteCatalogo == true)
+            Text("Producto nuevo · Fuera del catálogo hasta confirmar recepción física y vincular QR",
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     }
     if (pedido.observacion.isNotBlank()) Text("Observación: ${pedido.observacion}", style = MaterialTheme.typography.bodySmall)
     val cajaId = pedido.entregaCajaId
@@ -57,7 +63,8 @@ private fun DetallesExternos(pedido: SolicitudExterna, vm: AbastecimientoExterno
         val detalleEntrega by remember(cajaId) { vm.detallesCaja(cajaId) }.collectAsState(initial = emptyList())
         if (caja != null && detalleEntrega.isNotEmpty()) {
             CodigoQrCaja(caja!!.codigo)
-            EtiquetaCajaDescargable(caja!!, detalleEntrega, productos, destino = destino)
+            EtiquetaCajaDescargable(caja!!, detalleEntrega,
+                (productos + productosSolicitud).distinctBy { it.id }, destino = destino)
         }
     }
 }
@@ -92,13 +99,23 @@ fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoE
     val bodega = base.bodegaActiva ?: return
     val user = base.sesion ?: return
     // Datos observados por esta pantalla.
-    val productos by remember { vm.productos() }.collectAsState(initial = emptyList())
+    val productos by remember(bodega.sucursalId) { vm.productosSucursal(bodega.sucursalId) }
+        .collectAsState(initial = emptyList())
     val pedidos by remember(bodega.id) { vm.solicitudesBodega(bodega.id) }.collectAsState(initial = emptyList())
+    val pendientes by remember(bodega.id) { vm.pendientesDeBodega(bodega.id) }
+        .collectAsState(initial = emptyList())
     var motivo by remember(bodega.id) { mutableStateOf("") }
     var filas by remember(bodega.id) { mutableStateOf(listOf(LineaFormularioExterno(0))) }
     var secuencia by remember(bodega.id) { mutableIntStateOf(1) }
     var procesando by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf("") }
+    var nuevoSeleccionado by remember(bodega.id) { mutableStateOf<Long?>(null) }
+    var qrNuevo by remember(nuevoSeleccionado) { mutableStateOf("") }
+    var camaraNuevo by remember { mutableStateOf(false) }
+    if (camaraNuevo) ModalEscaner("Escanear etiqueta de producto nuevo", cerrar = { camaraNuevo = false }) { valor ->
+        camaraNuevo = false
+        qrNuevo = valor.trim()
+    }
     ColumnaOperador {
         TituloSeccion("BODEGA", "Abastecimiento externo", "Solicitudes de mercadería para ${bodega.nombre}")
         TarjetaPanel {
@@ -137,6 +154,39 @@ fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoE
                 })
         }
         if (mensaje.isNotBlank()) Text(mensaje)
+        if (pendientes.isNotEmpty()) TarjetaPanel {
+            Text("PRODUCTOS NUEVOS · entregas esperadas", fontWeight = FontWeight.Bold)
+            pendientes.forEach { p ->
+                Text("${p.codigo} · ${p.nombre} · ${p.categoria}", fontWeight = FontWeight.SemiBold)
+                Text(if (p.qrVinculado.isNullOrBlank())
+                    "QR pendiente · registra primero la llegada en Ingresos pendientes"
+                    else "QR vinculado · al confirmar la recepción se activará el producto",
+                    style = MaterialTheme.typography.bodySmall)
+                if (p.qrVinculado.isNullOrBlank()) {
+                    TextButton(onClick = { nuevoSeleccionado = p.id; qrNuevo = "" }) {
+                        Text(if (nuevoSeleccionado == p.id) "Seleccionado" else "Vincular QR de este producto")
+                    }
+                }
+                HorizontalDivider()
+            }
+            val elegido = pendientes.firstOrNull { it.id == nuevoSeleccionado }
+            if (elegido != null && elegido.qrVinculado.isNullOrBlank()) {
+                Text("Etiqueta de ${elegido.codigo}", fontWeight = FontWeight.Bold)
+                CampoFormulario("QR leído", qrNuevo, { qrNuevo = it.take(160) }, enabled = !procesando)
+                BotonAccion("Escanear QR físico", outlined = true, enabled = !procesando,
+                    onClick = { camaraNuevo = true })
+                BotonAccion("Vincular QR leído", enabled = !procesando && qrNuevo.trim().length in 3..160,
+                    onClick = {
+                        procesando = true
+                        vm.vincularQrNuevoEnEntrega(user, bodega, elegido.id, qrNuevo) { ok, msg ->
+                            procesando = false; mensaje = msg
+                            if (ok) { nuevoSeleccionado = null; qrNuevo = "" }
+                        }
+                    })
+                Text("Si este QR ya identifica otro producto, la vinculación será rechazada.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Text("Solicitudes registradas", fontWeight = FontWeight.Bold)
         if (pedidos.isEmpty()) Text("No existen solicitudes de abastecimiento")
         pedidos.forEach { pedido -> TarjetaPanel { DetallesExternos(pedido, vm, productos, bodega.nombre) } }
@@ -151,7 +201,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
     val sid = admin.sucursalActiva?.id ?: return
     // Datos observados por esta pantalla.
     val pedidos by remember(sid) { vm.solicitudesSucursal(sid) }.collectAsState(initial = emptyList())
-    val productos by remember { vm.productos() }.collectAsState(initial = emptyList())
+    val productos by remember(sid) { vm.productosSucursal(sid) }.collectAsState(initial = emptyList())
     val bodegas by remember(sid) { admin.bodegas(sid) }.collectAsState(initial = emptyList())
     var mensaje by remember { mutableStateOf("") }
     var procesando by remember { mutableStateOf(false) }
@@ -160,8 +210,99 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
     var proveedorCotizado by remember { mutableStateOf(mapOf<Long, String>()) }
     var preciosCotizados by remember { mutableStateOf(mapOf<Pair<Long, Long>, String>()) }
     var operadoresElegidos by remember { mutableStateOf(mapOf<Long, Long?>()) }
+    var fichaPendienteEditar by remember(sid) { mutableStateOf<Pair<Long, Producto>?>(null) }
+    var nombreEdicion by remember(sid) { mutableStateOf("") }
+    var categoriaEdicion by remember(sid) { mutableStateOf("") }
+    var minimoEdicion by remember(sid) { mutableStateOf("5") }
+    var bodegaNuevaSolicitud by remember(sid) { mutableStateOf<Long?>(null) }
+    var esProductoNuevo by remember(sid) { mutableStateOf(false) }
+    var productoExistente by remember(sid) { mutableStateOf<Long?>(null) }
+    var nombreNuevo by remember(sid) { mutableStateOf("") }
+    var categoriaNueva by remember(sid) { mutableStateOf("") }
+    var minimoNuevo by remember(sid) { mutableStateOf("5") }
+    var cantidadNueva by remember(sid) { mutableStateOf("") }
+    var motivoNueva by remember(sid) { mutableStateOf("") }
+    fichaPendienteEditar?.let { (solicitudId, producto) ->
+        AlertDialog(onDismissRequest = { if (!procesando) fichaPendienteEditar = null },
+            title = { Text("Editar ${producto.codigo} antes de cotizar") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("El código ROP se conserva; todavía no hay QR ni stock asociado.",
+                    style = MaterialTheme.typography.bodySmall)
+                CampoFormulario("Nombre", nombreEdicion, { nombreEdicion = it.take(80) })
+                CampoFormulario("Categoría", categoriaEdicion, { categoriaEdicion = it.take(40) })
+                CampoFormulario("Mínimo", minimoEdicion,
+                    { minimoEdicion = it.filter(Char::isDigit).take(6) },
+                    keyboardType = KeyboardType.Number)
+            } },
+            confirmButton = { TextButton(enabled = !procesando && nombreEdicion.trim().length >= 3 &&
+                categoriaEdicion.trim().length >= 2 && minimoEdicion.toIntOrNull()?.let { it in 0..100000 } == true,
+                onClick = {
+                    procesando = true
+                    vm.editarProductoPendienteAdmin(user, sid, solicitudId, producto.id,
+                        nombreEdicion, categoriaEdicion, minimoEdicion.toInt()) { ok, msg ->
+                            procesando = false; mensaje = msg
+                            if (ok) fichaPendienteEditar = null
+                        }
+                }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { fichaPendienteEditar = null },
+                enabled = !procesando) { Text("Cancelar") } })
+    }
     ColumnaOperador {
         TituloSeccion("ADMINISTRACIÓN", "Abastecimiento", "Solicitudes de la sucursal")
+        TarjetaPanel {
+            Text("Solicitar abastecimiento", fontWeight = FontWeight.Bold)
+            Text("Puedes solicitar un producto del catálogo o definir uno nuevo para esta sucursal. " +
+                "Un producto nuevo NO entra al catálogo hasta que bodega vincule su QR y confirme la recepción.",
+                style = MaterialTheme.typography.bodySmall)
+            SelectorSimple("Bodega receptora", bodegas.map { it.id to it.nombre }, bodegaNuevaSolicitud) {
+                bodegaNuevaSolicitud = it
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !esProductoNuevo, onClick = { esProductoNuevo = false },
+                    label = { Text("Existente") })
+                FilterChip(selected = esProductoNuevo, onClick = { esProductoNuevo = true },
+                    label = { Text("Nuevo producto") })
+            }
+            if (esProductoNuevo) {
+                CampoFormulario("Nombre del nuevo producto", nombreNuevo, { nombreNuevo = it.take(80) },
+                    enabled = !procesando)
+                CampoFormulario("Categoría", categoriaNueva, { categoriaNueva = it.take(40) },
+                    enabled = !procesando)
+                CampoFormulario("Stock mínimo de referencia", minimoNuevo,
+                    { minimoNuevo = it.filter(Char::isDigit).take(6) },
+                    keyboardType = KeyboardType.Number, enabled = !procesando)
+                Text("BoxView reservará el siguiente código ROP al enviar la solicitud. " +
+                    "No se crea stock ni se publica todavía el producto.",
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                SelectorSimple("Producto existente", productos.map { it.id to "${it.codigo} · ${it.nombre}" },
+                    productoExistente) { productoExistente = it }
+            }
+            CampoFormulario("Unidades a solicitar", cantidadNueva,
+                { cantidadNueva = it.filter(Char::isDigit).take(6) },
+                keyboardType = KeyboardType.Number, enabled = !procesando)
+            CampoFormulario("Motivo", motivoNueva, { motivoNueva = it.take(300) }, enabled = !procesando)
+            val cantidadesValidas = cantidadNueva.toIntOrNull()?.let { it in 1..100000 } == true
+            val minimoValido = minimoNuevo.toIntOrNull()?.let { it in 0..100000 } == true
+            BotonAccion("Crear solicitud de abastecimiento", enabled = !procesando &&
+                bodegaNuevaSolicitud != null && cantidadesValidas && motivoNueva.trim().length >= 5 &&
+                (if (esProductoNuevo) nombreNuevo.trim().length >= 3 &&
+                    categoriaNueva.trim().length >= 2 && minimoValido else productoExistente != null),
+                onClick = {
+                    procesando = true
+                    vm.solicitarDesdeAdmin(user, sid, bodegaNuevaSolicitud!!,
+                        if (esProductoNuevo) null else productoExistente,
+                        if (esProductoNuevo) AbastecimientoExternoViewModel.NuevoProductoSolicitado(
+                            nombreNuevo, categoriaNueva, minimoNuevo.toInt()) else null,
+                        cantidadNueva.toInt(), motivoNueva) { ok, msg ->
+                            procesando = false; mensaje = msg
+                            if (ok) {
+                                nombreNuevo = ""; categoriaNueva = ""; minimoNuevo = "5"
+                                cantidadNueva = ""; motivoNueva = ""; productoExistente = null
+                            }
+                        }
+                })
+        }
         if (mensaje.isNotBlank()) Text(mensaje)
         if (pedidos.isEmpty()) Text("No hay solicitudes registradas")
         pedidos.forEach { pedido ->
@@ -174,11 +315,20 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                     if (pedido.estado != "PENDIENTE_ADMIN") CotizacionVisible(pedido, vm)
                     if (pedido.estado == "PENDIENTE_ADMIN") {
                         val lineasCotizar by remember(pedido.id) { vm.lineas(pedido.id) }.collectAsState(initial = emptyList())
+                        val productosCotizar by remember(pedido.id) { vm.productosDeSolicitud(pedido.id) }
+                            .collectAsState(initial = emptyList())
+                        productosCotizar.filter { it.pendienteCatalogo }.forEach { p ->
+                            TextButton(onClick = {
+                                fichaPendienteEditar = pedido.id to p
+                                nombreEdicion = p.nombre; categoriaEdicion = p.categoria
+                                minimoEdicion = p.minimo.toString()
+                            }) { Text("Corregir nombre/categoría de ${p.codigo}") }
+                        }
                         Text("Cotización de Administración (sin acceso desde Bodega)", fontWeight = FontWeight.Bold)
                         CampoFormulario("Proveedor cotizado", proveedorCotizado[pedido.id] ?: "",
                             { proveedorCotizado = proveedorCotizado + (pedido.id to it.take(100)) })
                         lineasCotizar.forEach { linea ->
-                            val producto = productos.firstOrNull { it.id == linea.productoId }
+                            val producto = productosCotizar.firstOrNull { it.id == linea.productoId }
                             CampoFormulario("${producto?.nombre ?: "Producto #${linea.productoId}"} · CLP por unidad",
                                 preciosCotizados[pedido.id to linea.productoId] ?: "", { valor ->
                                     preciosCotizados = preciosCotizados +

@@ -14,7 +14,7 @@ import com.example.boxview.modelo.*
     Posicion::class, Producto::class, Existencia::class, Movimiento::class,
     Despacho::class, Conteo::class, EntregaAutorizada::class, Caja::class, DetalleCaja::class, EventoCaja::class, IncidenciaCaja::class, PeriodoInventario::class, LineaInventario::class, PreparacionCaja::class, BorradorInventario::class, AjusteInventario::class,
     BodegaSucursal::class, ExistenciaTienda::class, InventarioBodega::class, ZonaInventario::class, ReferenciaInventario::class,
-    UsuarioSucursal::class, MovimientoTienda::class, PosicionTienda::class, ExistenciaUbicacionTienda::class, MovimientoUbicacionTienda::class, SolicitudReposicion::class, ConfiguracionSucursal::class, MinimoSucursal::class, EventoAdministrativo::class, SolicitudExterna::class, LineaSolicitudExterna::class, EventoSolicitudExterna::class, InformeInventario::class, DetalleInformeInventario::class, SalidaTienda::class, InventarioTienda::class, LineaInventarioTienda::class, EventoConteoTienda::class, ZonaConteoTienda::class, VerificacionEstanteVacio::class, CampaniaMensual::class, ZonaCampania::class, DetalleCampania::class, PrecioVentaSucursal::class], version = 26, exportSchema = true)
+    UsuarioSucursal::class, MovimientoTienda::class, PosicionTienda::class, ExistenciaUbicacionTienda::class, MovimientoUbicacionTienda::class, SolicitudReposicion::class, ConfiguracionSucursal::class, MinimoSucursal::class, EventoAdministrativo::class, SolicitudExterna::class, LineaSolicitudExterna::class, EventoSolicitudExterna::class, InformeInventario::class, DetalleInformeInventario::class, SalidaTienda::class, InventarioTienda::class, LineaInventarioTienda::class, EventoConteoTienda::class, ZonaConteoTienda::class, VerificacionEstanteVacio::class, CampaniaMensual::class, ZonaCampania::class, DetalleCampania::class, PrecioVentaSucursal::class], version = 28, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun usuariosDao(): UsuariosDao
     abstract fun productosDao(): ProductosDao
@@ -359,6 +359,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Un producto puede existir sin etiqueta; las etiquetas previas siguen válidas.
+        private val MIGRACION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `productos` ADD COLUMN `qrVinculado` TEXT DEFAULT NULL")
+                db.execSQL("UPDATE `productos` SET `qrVinculado`=`codigo` WHERE `qrVinculado` IS NULL")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_productos_qrVinculado` ON `productos` (`qrVinculado`)")
+            }
+        }
+
+        // La ficha de un producto nuevo permanece fuera del catálogo hasta su recepción.
+        // Las fichas existentes conservan pendienteCatalogo=0 y sucursalRegistroId=NULL.
+        private val MIGRACION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `productos` ADD COLUMN `pendienteCatalogo` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `productos` ADD COLUMN `sucursalRegistroId` INTEGER DEFAULT NULL")
+            }
+        }
+
         private fun crearReglaUnaTiendaPorJefe(db: SupportSQLiteDatabase) {
             db.execSQL("""CREATE TRIGGER IF NOT EXISTS `jefe_una_tienda`
                 BEFORE INSERT ON `usuario_sucursal`
@@ -390,7 +408,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun getDatabase(context: Context): AppDatabase = instancia ?: synchronized(this) {
             // Archivo local y configuracion de Room.
             instancia ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java,
-                "boxview_operador_cajas_v1.db").addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18, MIGRACION_18_19, MIGRACION_19_20, MIGRACION_20_21, MIGRACION_21_22, MIGRACION_22_23, MIGRACION_23_24, MIGRACION_24_25, MIGRACION_25_26)
+                "boxview_operador_cajas_v1.db").addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10, MIGRACION_10_11, MIGRACION_11_12, MIGRACION_12_13, MIGRACION_13_14, MIGRACION_14_15, MIGRACION_15_16, MIGRACION_16_17, MIGRACION_17_18, MIGRACION_18_19, MIGRACION_19_20, MIGRACION_20_21, MIGRACION_21_22, MIGRACION_22_23, MIGRACION_23_24, MIGRACION_24_25, MIGRACION_25_26, MIGRACION_26_27, MIGRACION_27_28)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) { super.onCreate(db); crearReglaUnaBodegaPorJefe(db); crearReglaUnaTiendaPorJefe(db); crearReglaAdministradorUnaSucursal(db) }
                     override fun onOpen(db: SupportSQLiteDatabase) { super.onOpen(db); crearReglaUnaBodegaPorJefe(db); crearReglaUnaTiendaPorJefe(db); crearReglaAdministradorUnaSucursal(db) }

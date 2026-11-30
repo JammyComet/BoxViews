@@ -120,7 +120,7 @@ fun PantallaDetalleRecepcionTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTi
                 if (escaneando == d.id) ModalEscaner("Escanear ${p?.nombre ?: "producto"}",
                     cerrar = { escaneando = null }) { leido ->
                     escaneando = null
-                    if (leido.trim().equals(p?.codigo, ignoreCase = true)) {
+                    if (com.example.boxview.viewmodel.coincideQrVinculado(leido, p?.qrVinculado)) {
                         tiendaVm.sumarUnidadRecepcion(d.id, d.cantidadEsperada)
                     } else mensaje = "El QR leído no corresponde a ${p?.nombre ?: "este producto"}"
                 }

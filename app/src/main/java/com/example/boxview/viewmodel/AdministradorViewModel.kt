@@ -38,8 +38,40 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
     fun personal(sid: Long): Flow<List<Usuario>> = dao.empleadosSucursal(sid)
     fun minimos(sid: Long): Flow<List<MinimoSucursal>> = dao.minimosSucursal(sid)
     fun historial(sid: Long): Flow<List<EventoAdministrativo>> = dao.historialAdministrativo(sid)
-    fun productos(): Flow<List<Producto>> = dao.productos()
+    fun productos(sid: Long): Flow<List<Producto>> = dao.productosSucursal(sid)
     fun preciosVenta(sid: Long): Flow<List<PrecioVentaSucursal>> = preciosVenta.preciosSucursal(sid)
+
+    // El alta se realiza exclusivamente dentro de una solicitud de abastecimiento.
+    // No se admiten productos independientes sin una recepción esperada.
+
+    /** Edita nombre, categoría y mínimo sin romper QR, referencias o historial.
+     *  Una categoría no se cambia mientras haya stock físico de ese producto. */
+    fun editarProductoCatalogo(
+        admin: Usuario, sid: Long, productoId: Long,
+        nombre: String, categoria: String, minimo: Int,
+        respuesta: (Boolean, String) -> Unit
+    ) = accion({
+        db.withTransaction {
+            comprobar(admin, sid)
+            val anterior = dao.productoPorId(productoId) ?: error("Producto no encontrado")
+            require(!anterior.pendienteCatalogo &&
+                (anterior.sucursalRegistroId == null || anterior.sucursalRegistroId == sid)) {
+                "El producto no pertenece al catálogo de esta sucursal"
+            }
+            val nombreLimpio = limpiarTextoCatalogo(nombre)
+            val categoriaLimpia = limpiarTextoCatalogo(categoria)
+            validarCamposCatalogo(nombreLimpio, categoriaLimpia, minimo)
+            require(categoriaLimpia.equals(anterior.categoria, ignoreCase = true) ||
+                dao.ubicacionesConStockProducto(productoId) == 0) {
+                "No se puede cambiar la categoría mientras el producto tenga stock en bodega o tienda"
+            }
+            require(dao.actualizarDetallesProducto(productoId, nombreLimpio, categoriaLimpia, minimo) == 1) {
+                "No se pudo actualizar el producto"
+            }
+            evento(admin, sid, "PRODUCTO_EDITADO", "${anterior.codigo}: $nombreLimpio · $categoriaLimpia · mínimo $minimo")
+            "Producto ${anterior.codigo} actualizado correctamente"
+        }
+    }, respuesta)
 
     fun configurarPrecioVenta(admin: Usuario?, productoId: Long, precio: Long,
                              respuesta: (Boolean, String) -> Unit) {
@@ -50,7 +82,11 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
                 // Operacion agrupada en Room.
                 db.withTransaction {
                     require(dao.administradorAutorizado(admin.id, sid) == 1) { "No administras esta sucursal" }
-                    require(dao.productoPorId(productoId) != null) { "Producto inexistente" }
+                    val producto = dao.productoPorId(productoId) ?: error("Producto inexistente")
+                    require(!producto.pendienteCatalogo &&
+                        (producto.sucursalRegistroId == null || producto.sucursalRegistroId == sid)) {
+                        "Producto no disponible para esta sucursal"
+                    }
                     require(precio in 1L..100_000_000L) { "Ingrese un precio CLP válido (1 a 100.000.000)" }
                     val anterior = preciosVenta.precioActual(sid, productoId)?.precioClp
                     preciosVenta.guardarPrecio(PrecioVentaSucursal(sid, productoId, precio, admin.id))

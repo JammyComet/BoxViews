@@ -17,6 +17,12 @@ interface ProductosDao {
     @Query("SELECT * FROM productos WHERE codigo = :codigo COLLATE NOCASE LIMIT 1")
     suspend fun productoPorCodigo(codigo: String): Producto?
 
+    @Query("SELECT * FROM productos WHERE qrVinculado = :qr COLLATE NOCASE LIMIT 1")
+    suspend fun productoPorQr(qr: String): Producto?
+
+    @Query("UPDATE productos SET qrVinculado=:qr WHERE id=:productoId")
+    suspend fun vincularQrProducto(productoId: Long, qr: String): Int
+
     @Query("SELECT COALESCE(MAX(id), 0) + 1 FROM productos")
     suspend fun siguienteIdProducto(): Long
 
@@ -42,6 +48,17 @@ interface ProductosDao {
     // Nuevo registro de stock por posicion.
     @Insert suspend fun guardarProducto(valor: Producto)
 
+    // Actualiza los datos descriptivos sin modificar ID ni código QR ya emitido.
+    @Query("UPDATE productos SET nombre=:nombre, categoria=:categoria, minimo=:minimo WHERE id=:id")
+    suspend fun actualizarDetallesProducto(id: Long, nombre: String, categoria: String, minimo: Int): Int
+
+    // Cambiar la categoría con stock en posiciones existentes podría violar su compatibilidad.
+    @Query("""SELECT
+        (SELECT COUNT(*) FROM existencias WHERE productoId=:id AND cantidad>0) +
+        (SELECT COUNT(*) FROM existencias_tienda WHERE productoId=:id AND cantidad>0) +
+        (SELECT COUNT(*) FROM existencias_ubicacion_tienda WHERE productoId=:id AND cantidad>0)""")
+    suspend fun ubicacionesConStockProducto(id: Long): Int
+
     // Insercion en el historial.
     @Insert suspend fun guardarExistencia(valor: Existencia): Long
 
@@ -58,9 +75,72 @@ interface ProductosDao {
     @Query("SELECT * FROM sucursales ORDER BY id")
     suspend fun sucursalesActuales(): List<Sucursal>
 
+    // Un pedido rechazado no debe bloquear para siempre volver a solicitar el mismo nombre.
+    // Su ficha provisional se conserva para auditoría, pero ya no reserva ese nombre.
+    @Query("""SELECT COUNT(*) FROM productos p WHERE p.nombre=:nombre COLLATE NOCASE
+        AND (p.sucursalRegistroId IS NULL OR p.sucursalRegistroId=:sid)
+        AND (p.pendienteCatalogo=0 OR EXISTS (
+            SELECT 1 FROM lineas_solicitud_externa l
+            JOIN solicitudes_externas s ON s.id=l.solicitudId
+            WHERE l.productoId=p.id AND s.estado!='RECHAZADA'))""")
+    suspend fun nombreDisponibleSucursal(nombre: String, sid: Long): Int
+
+    @Query("""SELECT COUNT(*) FROM productos p WHERE p.id!=:id AND p.nombre=:nombre COLLATE NOCASE
+        AND (p.sucursalRegistroId IS NULL OR p.sucursalRegistroId=:sid)
+        AND (p.pendienteCatalogo=0 OR EXISTS (
+            SELECT 1 FROM lineas_solicitud_externa l
+            JOIN solicitudes_externas s ON s.id=l.solicitudId
+            WHERE l.productoId=p.id AND s.estado!='RECHAZADA'))""")
+    suspend fun nombreDuplicadoEnSucursal(id: Long, nombre: String, sid: Long): Int
+
     // Catalogo observable de productos.
-    @Query("SELECT * FROM productos ORDER BY nombre")
+    @Query("SELECT * FROM productos WHERE pendienteCatalogo=0 ORDER BY nombre")
     fun productos(): Flow<List<Producto>>
+
+    // Productos comunes heredados + los activados para esta sucursal.
+    @Query("""SELECT * FROM productos WHERE pendienteCatalogo=0
+        AND (sucursalRegistroId IS NULL OR sucursalRegistroId=:sid) ORDER BY nombre""")
+    fun productosSucursal(sid: Long): Flow<List<Producto>>
+
+    // También incorpora las fichas provisionales de un pedido para las pantallas de control.
+    @Query("""SELECT p.* FROM productos p JOIN lineas_solicitud_externa l ON l.productoId=p.id
+        WHERE l.solicitudId=:solicitudId ORDER BY p.nombre""")
+    fun productosDeSolicitud(solicitudId: Long): Flow<List<Producto>>
+
+    @Query("""SELECT COUNT(*) FROM detalle_caja d JOIN productos p ON p.id=d.productoId
+        WHERE d.cajaId=:cajaId AND p.pendienteCatalogo=1""")
+    fun nuevosEnCaja(cajaId: Long): Flow<Int>
+
+    // El operador ve la ficha pendiente SOLO cuando pertenece a la caja que está recibiendo.
+    @Query("""SELECT * FROM productos WHERE
+        (pendienteCatalogo=0 AND (sucursalRegistroId IS NULL OR sucursalRegistroId=:sid))
+        OR (pendienteCatalogo=1 AND sucursalRegistroId=:sid AND id IN
+            (SELECT productoId FROM detalle_caja WHERE cajaId=:cajaId)) ORDER BY nombre""")
+    fun productosParaCaja(cajaId: Long, sid: Long): Flow<List<Producto>>
+
+    // La recepción completada es el único punto donde entra la ficha en el catálogo.
+    @Query("UPDATE productos SET pendienteCatalogo=0 WHERE id=:id AND pendienteCatalogo=1 AND qrVinculado IS NOT NULL")
+    suspend fun activarProductoRecibido(id: Long): Int
+
+    // Solo nuevos productos incluidos en entregas esperadas de esta bodega.
+    @Query("""SELECT DISTINCT p.* FROM productos p
+        JOIN lineas_solicitud_externa l ON l.productoId=p.id
+        JOIN solicitudes_externas s ON s.id=l.solicitudId
+        JOIN cajas c ON c.id=s.entregaCajaId
+        WHERE p.pendienteCatalogo=1 AND p.sucursalRegistroId=s.sucursalId
+          AND s.bodegaId=:bid AND s.estado='ENTREGA_PROGRAMADA'
+          AND c.estado IN ('ESPERADA','EN_TRANSITO','EN_REVISION')
+        ORDER BY p.codigo""")
+    fun productosPendientesEntregaBodega(bid: Long): Flow<List<Producto>>
+
+    @Query("""SELECT COUNT(*) FROM productos p
+        JOIN lineas_solicitud_externa l ON l.productoId=p.id
+        JOIN solicitudes_externas s ON s.id=l.solicitudId
+        JOIN cajas c ON c.id=s.entregaCajaId
+        WHERE p.id=:pid AND p.pendienteCatalogo=1
+          AND s.bodegaId=:bid AND s.sucursalId=p.sucursalRegistroId
+          AND s.estado='ENTREGA_PROGRAMADA' AND c.estado='EN_REVISION'""")
+    suspend fun productoPendienteEnRevision(bid: Long, pid: Long): Int
 
     // Posiciones observables por bodega.
     @Query("SELECT * FROM posiciones WHERE bodegaId=:bid ORDER BY codigo")
@@ -105,7 +185,7 @@ interface ProductosDao {
 
     @Query("SELECT e.* FROM existencias e JOIN posiciones p ON p.id=e.posicionId WHERE p.bodegaId=:bid")
     suspend fun existenciasActuales(bid: Long): List<Existencia>
-    @Query("SELECT DISTINCT categoria FROM productos ORDER BY categoria")
+    @Query("SELECT DISTINCT categoria FROM productos WHERE pendienteCatalogo=0 ORDER BY categoria")
     suspend fun categoriasProductos(): List<String>
 
 }

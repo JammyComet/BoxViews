@@ -34,9 +34,16 @@ data class Posicion(@PrimaryKey val id: Long, val bodegaId: Long, val codigo: St
     val padreId: Long? = null,
     @ColumnInfo(defaultValue = "1") val activa: Boolean = true)
 
-@Entity(tableName = "productos", indices = [Index(value = ["codigo"], unique = true)])
+@Entity(tableName = "productos", indices = [
+    Index(value = ["codigo"], unique = true),
+    Index(value = ["qrVinculado"], unique = true)
+])
 data class Producto(@PrimaryKey val id: Long, val codigo: String, val nombre: String,
-    val categoria: String, val minimo: Int = 5)
+    val categoria: String, val minimo: Int = 5,
+    // El código identifica el producto; su etiqueta QR puede vincularse después.
+    @ColumnInfo(defaultValue = "NULL") val qrVinculado: String? = null,
+    @ColumnInfo(defaultValue = "0") val pendienteCatalogo: Boolean = false,
+    @ColumnInfo(defaultValue = "NULL") val sucursalRegistroId: Long? = null)
 
 @Entity(tableName = "existencias", indices = [Index(value = ["productoId", "posicionId"], unique = true)])
 data class Existencia(@PrimaryKey(autoGenerate = true) val id: Long = 0,

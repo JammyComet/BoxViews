@@ -52,15 +52,17 @@ fun PantallaIngresosAutorizados(vm: OperadorViewModel, ir: (String) -> Unit) {
         TituloSeccion("ENTREGAS", "Cajas pendientes (${cajas.size})")
         if (cajas.isEmpty()) Text("No hay cajas pendientes en esta bodega.")
         cajas.forEach { caja ->
+            val nuevos by remember(caja.id) { vm.productosNuevosCaja(caja.id) }.collectAsState(initial = 0)
             val registrada = caja.estado == "EN_REVISION"
             val estado = when (caja.estado) {
                 "EN_REVISION" -> "Recibida en bodega · por comprobar"
                 "EN_TRANSITO" -> "En tránsito · escanea al llegar"
                 else -> "Esperada · escanea al llegar"
             }
-            FilaOpcion(caja.codigo, "${caja.origen} · $estado",
+            FilaOpcion(caja.codigo,
+                "${caja.origen} · $estado" + (if (nuevos > 0) " · PRODUCTO NUEVO (requiere QR)" else ""),
                 icon = Icons.Default.Inventory2,
-                badge = if (registrada) "Reanudar" else "Pendiente",
+                badge = if (registrada) "Reanudar" else if (nuevos > 0) "Nuevo producto" else "Pendiente",
                 warning = !registrada,
                 onClick = if (registrada) ({ abrir(caja.codigo) }) else null)
         }

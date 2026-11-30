@@ -84,6 +84,7 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                         }
                         Text("Actual: $actual · Mínimo: ${minimo(producto.id, producto.minimo)} · Sugerencia: $faltante unidades",
                             style = MaterialTheme.typography.bodySmall)
+                        EstadoCatalogoProducto(producto, stockEnUbicacion = actual)
                         if (producto.id in pendientes) Text("Reposición en curso", style = MaterialTheme.typography.bodySmall)
                         else if (formulario.lineas.any { it.productoId == producto.id }) Text("Agregado al pedido", style = MaterialTheme.typography.bodySmall)
                         else BotonAccion("Añadir al pedido", outlined = true, enabled = !procesando,

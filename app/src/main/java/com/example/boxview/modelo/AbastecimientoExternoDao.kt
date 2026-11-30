@@ -81,6 +81,13 @@ interface AbastecimientoExternoDao {
     @Query("SELECT * FROM solicitudes_externas WHERE entregaCajaId=:caja LIMIT 1")
     suspend fun solicitudPorCaja(caja: Long): SolicitudExterna?
 
+    @Query("""SELECT s.* FROM solicitudes_externas s
+        JOIN lineas_solicitud_externa l ON l.solicitudId=s.id
+        JOIN cajas c ON c.id=s.entregaCajaId
+        WHERE s.bodegaId=:bid AND l.productoId=:pid
+          AND s.estado='ENTREGA_PROGRAMADA' AND c.estado='EN_REVISION' LIMIT 1""")
+    suspend fun solicitudPorProductoPendienteEnRevision(bid: Long, pid: Long): SolicitudExterna?
+
     @Query("UPDATE solicitudes_externas SET estado=:estado WHERE entregaCajaId=:caja AND estado='ENTREGA_PROGRAMADA'")
     suspend fun completarEntrega(caja: Long, estado: String): Int
 
@@ -122,7 +129,8 @@ interface AbastecimientoExternoDao {
         FROM sucursales s CROSS JOIN productos p
         LEFT JOIN existencias_tienda et ON et.sucursalId=s.id AND et.productoId=p.id
         LEFT JOIN minimos_sucursal ms ON ms.sucursalId=s.id AND ms.productoId=p.id
-        WHERE COALESCE(et.cantidad,0)<=COALESCE(ms.minimo,p.minimo)
+        WHERE p.pendienteCatalogo=0 AND (p.sucursalRegistroId IS NULL OR p.sucursalRegistroId=s.id)
+          AND COALESCE(et.cantidad,0)<=COALESCE(ms.minimo,p.minimo)
         ORDER BY s.nombre, p.nombre""")
     fun faltantesGlobales(): Flow<List<ProductoBajoMinimo>>
 

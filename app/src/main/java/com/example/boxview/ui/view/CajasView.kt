@@ -32,7 +32,9 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
     val preparaciones by remember(vm.cajaActivaId) {
         vm.preparacionesCajaActiva().map<List<PreparacionCaja>, List<PreparacionCaja>?> { it }
     }.collectAsState(initial = null)
-    val productos by vm.productos.collectAsState(initial = emptyList())
+    val productos by remember(vm.cajaActivaId, vm.bodegaActiva?.sucursalId) {
+        vm.productosCajaActual()
+    }.collectAsState(initial = emptyList())
     val posiciones by remember(vm.bodegaActiva?.id) { vm.posiciones() }.collectAsState(initial = emptyList())
     val campanias by remember(vm.bodegaActiva?.id) { vm.campaniasBodega() }.collectAsState(initial = emptyList())
     val inventarioMensual = campanias.any { it.estado == "ABIERTA" }
@@ -161,6 +163,15 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                     Text(producto?.nombre ?: "Producto #${d.productoId}", fontWeight = FontWeight.Bold)
                     Text("Código: $codigo", style = MaterialTheme.typography.bodyMedium)
                     Text("Solicitadas: ${d.cantidadEsperada} unidades")
+                    if (ingreso && producto?.pendienteCatalogo == true) {
+                        Text("PRODUCTO NUEVO · pendiente de alta en catálogo",
+                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        if (producto.qrVinculado.isNullOrBlank())
+                            Text("El jefe de bodega debe vincular un QR desde Etiquetas QR antes de confirmar esta recepción.",
+                                color = MaterialTheme.colorScheme.error)
+                        else Text("QR asociado. El producto aparecerá en catálogo al confirmar las unidades recibidas.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     if (ingreso) {
                         val sugeridas = posiciones.sortedWith(compareByDescending<com.example.boxview.modelo.Posicion> {
                             it.codigo.endsWith("· ${producto?.categoria.orEmpty()}")
@@ -180,7 +191,7 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                             icon = Icons.Default.QrCodeScanner, enabled = !guardando, onClick = { leyendo = !leyendo })
                         if (leyendo) ModalEscaner("Escanear producto recibido", cerrar = { leyendo = false }) { codigoQr ->
                             leyendo = false
-                            if (codigoQr.trim().equals(codigo, ignoreCase = true)) {
+                            if (com.example.boxview.viewmodel.coincideQrVinculado(codigoQr, producto?.qrVinculado)) {
                                 val n = cantidades[d.id]?.toIntOrNull() ?: 0
                                 if (n < 100000) cantidades[d.id] = (n + 1).toString()
                             } else errorLectura = "El código no corresponde a $codigo"
@@ -233,7 +244,7 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                                     onClick = { leyendo = !leyendo })
                                 if (leyendo) ModalEscaner("Escanear producto para despacho", cerrar = { leyendo = false }) { qr ->
                                     leyendo = false
-                                    if (qr.trim().equals(codigo, ignoreCase = true)) {
+                                    if (com.example.boxview.viewmodel.coincideQrVinculado(qr, producto?.qrVinculado)) {
                                         val n = fila.cantidad.toIntOrNull() ?: 0
                                         val total = filasSalida.filter { it.detalleId == d.id }
                                             .sumOf { it.cantidad.toIntOrNull() ?: 0 }
@@ -265,6 +276,7 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
         }
         if (detalles.isNotEmpty()) {
             val validas = if (ingreso) detalles.all { d ->
+                val p = productos.firstOrNull { it.id == d.productoId }
                 cantidades[d.id]?.toIntOrNull()?.let { it in 0..100000 } == true && (inventarioMensual && posicionRecepcion != null || ubicaciones[d.id] != null)
             } else preparacionCargada && existencias != null && reservas != null && filasSalida.all { fila ->
                 val n = fila.cantidad.toIntOrNull()
@@ -279,6 +291,11 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                 filasSalida.count { (it.cantidad.toIntOrNull() ?: 0) > 0 } &&
                 detalles.all { d -> filasSalida.filter { it.detalleId == d.id }
                     .sumOf { it.cantidad.toIntOrNull() ?: 0 } <= d.cantidadEsperada }
+            val nuevosConQr = detalles.all { d ->
+                val p = productos.firstOrNull { it.id == d.productoId }
+                p?.pendienteCatalogo != true ||
+                    (!p.qrVinculado.isNullOrBlank() && (cantidades[d.id]?.toIntOrNull() ?: 0) > 0)
+            }
             val todoPreparado = detalles.all { d -> filasSalida.filter { it.detalleId == d.id }
                 .sumOf { it.cantidad.toIntOrNull() ?: 0 } == d.cantidadEsperada }
             val suma = if (ingreso) detalles.sumOf { cantidades[it.id]?.toIntOrNull() ?: 0 }
@@ -287,6 +304,10 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
             TarjetaPanel {
                 Text("Solicitadas: $esperado · Verificadas: $suma", fontWeight = FontWeight.Bold)
                 if (ingreso && suma != esperado) EtiquetaEstado("Hay diferencias por registrar", warning = true)
+                if (ingreso && !nuevosConQr)
+                    Text("Hay un producto nuevo sin QR vinculado o sin unidades recibidas. " +
+                        "Puedes guardar el avance, pero no confirmar todavía.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (ingreso) Row {
                     Checkbox(checked = declaracion, onCheckedChange = { declaracion = it })
                     Text("He comprobado físicamente las cantidades", Modifier.padding(top = 12.dp))
@@ -302,7 +323,7 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                         else vm.guardarAvanceSalida(registrosSalida()) { _, msg -> mensaje = msg; guardando = false }
                     })
                 BotonAccion(if (ingreso) "Confirmar recepción" else "Finalizar preparación",
-                    enabled = !guardando && validas && (if (ingreso) declaracion else todoPreparado),
+                    enabled = !guardando && validas && (if (ingreso) declaracion && nuevosConQr else todoPreparado),
                     onClick = { confirmar = true })
             }
             if (confirmar) AlertDialog(onDismissRequest = { confirmar = false },

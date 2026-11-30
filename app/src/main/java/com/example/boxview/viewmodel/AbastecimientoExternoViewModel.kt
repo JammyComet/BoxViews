@@ -23,6 +23,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     private val informesDao = db.informesGerenciaDao()
 
     data class LineaPedido(val productoId: Long, val cantidad: Int)
+    data class NuevoProductoSolicitado(val nombre: String, val categoria: String, val minimo: Int)
 
     // Pedidos externos asociados a bodega.
     fun solicitudesBodega(id: Long): Flow<List<SolicitudExterna>> = dao.solicitudesDeBodega(id)
@@ -75,7 +76,12 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun operadores(bodega: Long): Flow<List<Usuario>> = dao.operadoresRecepcion(bodega)
+    fun pendientesDeBodega(bodega: Long): Flow<List<Producto>> =
+        productosDao.productosPendientesEntregaBodega(bodega)
     fun productos(): Flow<List<Producto>> = productosDao.productos()
+    fun productosSucursal(sid: Long): Flow<List<Producto>> = productosDao.productosSucursal(sid)
+    fun productosDeSolicitud(solicitudId: Long): Flow<List<Producto>> =
+        productosDao.productosDeSolicitud(solicitudId)
     fun sucursales(): Flow<List<Sucursal>> = productosDao.sucursales()
     fun bodegas(): Flow<List<Bodega>> = productosDao.todasBodegas()
 
@@ -85,6 +91,135 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
             catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "No se pudo completar la operación")) }
         }
     }
+
+    /** Solicitud creada por Administración. Un producto nuevo recibe ID y ROP reservados
+     *  para mantener las relaciones de Room, pero NO pertenece al catálogo hasta recibirlo. */
+    fun solicitarDesdeAdmin(admin: Usuario, sid: Long, bid: Long,
+                           productoExistenteId: Long?, nuevo: NuevoProductoSolicitado?,
+                           cantidad: Int, motivo: String,
+                           respuesta: (Boolean, String) -> Unit) = accion({
+        db.withTransaction {
+            require(admin.rol == "ADMIN_SUCURSAL" &&
+                dao.adminAutorizadoExterno(admin.id, sid) == 1) {
+                "Solo Administración puede solicitar para su sucursal"
+            }
+            require(dao.bodegaDeSucursal(bid, sid) != null) {
+                "La bodega no pertenece a la sucursal autorizada"
+            }
+            require((nuevo == null) != (productoExistenteId == null)) {
+                "Selecciona un producto existente o un producto nuevo"
+            }
+            require(cantidad in 1..100000) { "Cantidad fuera de rango" }
+            require(motivo.trim().length in 5..300) { "Escribe un motivo de 5 a 300 caracteres" }
+            val productoId = if (nuevo != null) {
+                val nombre = limpiarTextoCatalogo(nuevo.nombre)
+                val categoria = limpiarTextoCatalogo(nuevo.categoria)
+                validarCamposCatalogo(nombre, categoria, nuevo.minimo)
+                // No permitimos duplicar la misma ficha dentro de la sucursal, ni pendiente ni activa.
+                require(productosDao.nombreDisponibleSucursal(nombre, sid) == 0) {
+                    "Ya existe un producto con ese nombre en esta sucursal; elígelo del catálogo"
+                }
+                val id = productosDao.siguienteIdProducto()
+                var correlativo = id
+                var codigo: String
+                do {
+                    codigo = crearCodigoCatalogoAutomatico(correlativo++)
+                } while (productosDao.productoPorCodigo(codigo) != null ||
+                         productosDao.productoPorQr(codigo) != null)
+                productosDao.guardarProducto(Producto(id = id, codigo = codigo, nombre = nombre,
+                    categoria = categoria, minimo = nuevo.minimo, qrVinculado = null,
+                    pendienteCatalogo = true, sucursalRegistroId = sid))
+                id
+            } else {
+                val p = productosDao.productoPorId(productoExistenteId!!) ?: error("Producto inexistente")
+                require(!p.pendienteCatalogo &&
+                    (p.sucursalRegistroId == null || p.sucursalRegistroId == sid)) {
+                    "Este producto no está disponible para la sucursal"
+                }
+                p.id
+            }
+            val solicitudId = dao.nuevaSolicitud(SolicitudExterna(sucursalId = sid, bodegaId = bid,
+                solicitanteId = admin.id, motivo = motivo.trim()))
+            dao.nuevaLinea(LineaSolicitudExterna(solicitudId = solicitudId,
+                productoId = productoId, cantidad = cantidad))
+            val p = productosDao.productoPorId(productoId)!!
+            dao.nuevoEvento(EventoSolicitudExterna(solicitudId = solicitudId, usuarioId = admin.id,
+                accion = if (nuevo != null) "SOLICITUD_PRODUCTO_NUEVO" else "CREADA_ADMIN",
+                detalle = "${p.codigo} · ${p.nombre} · $cantidad unidades"))
+            administracionDao.guardarEventoAdministrativo(EventoAdministrativo(sucursalId = sid,
+                usuarioId = admin.id, accion = "SOLICITUD_ABASTECIMIENTO",
+                detalle = "Solicitud #$solicitudId · ${p.codigo} · $cantidad unidades"))
+            "Solicitud #$solicitudId creada. ${if (nuevo != null) "Producto ${p.codigo} reservado (fuera del catálogo)" else "Producto ${p.codigo}"}. Continúa con cotización y aprobación."
+        }
+    }, respuesta)
+
+    /** Corrección de la ficha provisional, antes de enviarla a gerencia.
+     *  El código ROP está reservado y no se puede modificar. */
+    fun editarProductoPendienteAdmin(admin: Usuario, sid: Long, solicitudId: Long, productoId: Long,
+                                    nombre: String, categoria: String, minimo: Int,
+                                    respuesta: (Boolean, String) -> Unit) = accion({
+        db.withTransaction {
+            require(admin.rol == "ADMIN_SUCURSAL" && dao.adminAutorizadoExterno(admin.id, sid) == 1) {
+                "Solo Administración puede corregir el producto"
+            }
+            val solicitud = dao.solicitudPorId(solicitudId) ?: error("Solicitud no encontrada")
+            require(solicitud.sucursalId == sid && solicitud.estado == "PENDIENTE_ADMIN") {
+                "Solo se puede editar antes de enviar la cotización a gerencia"
+            }
+            require(dao.lineasActuales(solicitudId).any { it.productoId == productoId }) {
+                "Producto no incluido en esta solicitud"
+            }
+            val anterior = productosDao.productoPorId(productoId) ?: error("Producto no encontrado")
+            require(anterior.pendienteCatalogo && anterior.sucursalRegistroId == sid) {
+                "La ficha provisional no pertenece a tu sucursal"
+            }
+            val nombreLimpio = limpiarTextoCatalogo(nombre)
+            val categoriaLimpia = limpiarTextoCatalogo(categoria)
+            validarCamposCatalogo(nombreLimpio, categoriaLimpia, minimo)
+            require(productosDao.nombreDuplicadoEnSucursal(productoId, nombreLimpio, sid) == 0) {
+                "Ya existe otro producto con ese nombre"
+            }
+            require(productosDao.actualizarDetallesProducto(productoId,
+                nombreLimpio, categoriaLimpia, minimo) == 1) { "No se pudo editar la ficha" }
+            dao.nuevoEvento(EventoSolicitudExterna(solicitudId = solicitudId, usuarioId = admin.id,
+                accion = "FICHA_NUEVA_EDITADA", detalle = "${anterior.codigo}: $nombreLimpio"))
+            "Producto ${anterior.codigo} corregido sin cambiar su código"
+        }
+    }, respuesta)
+
+    // Vinculación desde Pedidos esperados; solo con entrega físicamente registrada en revisión.
+    fun vincularQrNuevoEnEntrega(jefe: Usuario, bodega: Bodega, productoId: Long,
+                                 lectura: String, respuesta: (Boolean, String) -> Unit) = accion({
+        db.withTransaction {
+            require(jefe.rol == "JEFE_BODEGA" &&
+                dao.jefeAutorizadoExterno(jefe.id, bodega.id) == 1) {
+                "Solo la jefatura de esta bodega puede vincular etiquetas nuevas"
+            }
+            val p = productosDao.productoPorId(productoId) ?: error("Producto no encontrado")
+            require(p.pendienteCatalogo && p.sucursalRegistroId == bodega.sucursalId) {
+                "No es un producto nuevo solicitado para esta sucursal"
+            }
+            require(productosDao.productoPendienteEnRevision(bodega.id, productoId) > 0) {
+                "Primero hay que registrar la llegada de la caja en Ingresos pendientes"
+            }
+            val qr = validarContenidoQr(lectura)
+            val otroCodigo = productosDao.productoPorCodigo(qr)
+            require(otroCodigo == null || otroCodigo.id == p.id) {
+                "Ese código identifica otro producto: ${otroCodigo?.codigo}"
+            }
+            val otroQr = productosDao.productoPorQr(qr)
+            require(otroQr == null || otroQr.id == p.id) {
+                "Este QR ya está vinculado al producto ${otroQr?.codigo}; escanea otra etiqueta"
+            }
+            require(!p.qrVinculado.equals(qr, true)) { "Ese QR ya está vinculado a ${p.codigo}" }
+            require(productosDao.vincularQrProducto(p.id, qr) == 1) { "No se pudo vincular el QR" }
+            dao.nuevoEvento(EventoSolicitudExterna(solicitudId =
+                dao.solicitudPorProductoPendienteEnRevision(bodega.id, p.id)?.id
+                    ?: error("La solicitud cambió de estado"),
+                usuarioId = jefe.id, accion = "QR_VINCULADO", detalle = p.codigo))
+            "QR vinculado a ${p.codigo}. La ficha ingresará al catálogo al confirmar la recepción."
+        }
+    }, respuesta)
 
     // solicitud del jefe a su propia bodega
     fun solicitar(jefe: Usuario, bodega: Bodega, motivo: String, lineas: List<LineaPedido>,
@@ -96,7 +231,13 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
             require(lineas.isNotEmpty() && lineas.size <= 50) { "Ingrese entre 1 y 50 productos" }
             require(lineas.distinctBy { it.productoId }.size == lineas.size) { "Hay productos repetidos" }
             require(lineas.all { it.cantidad in 1..100000 }) { "Cantidades fuera de rango" }
-            for (l in lineas) require(productosDao.productoPorId(l.productoId) != null) { "Producto no registrado" }
+            for (l in lineas) {
+                val producto = productosDao.productoPorId(l.productoId) ?: error("Producto no registrado")
+                require(!producto.pendienteCatalogo &&
+                    (producto.sucursalRegistroId == null || producto.sucursalRegistroId == bodega.sucursalId)) {
+                    "Producto no disponible para esta sucursal"
+                }
+            }
             val id = dao.nuevaSolicitud(SolicitudExterna(sucursalId = bodega.sucursalId,
                 bodegaId = bodega.id, solicitanteId = jefe.id, motivo = motivo.trim()))
             for (l in lineas) dao.nuevaLinea(LineaSolicitudExterna(solicitudId = id,

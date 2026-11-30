@@ -237,6 +237,11 @@ class MainActivity : ComponentActivity() {
                                 PantallaInicioAdmin(vm, vmAdmin, ir)
                             }
                         }
+                        composable(Destinos.AdminProductos.ruta) {
+                            MarcoAdministrador(vm, vmAdmin, Destinos.AdminProductos.ruta, ir, cerrar) {
+                                PantallaCatalogoProductosAdmin(vm, vmAdmin)
+                            }
+                        }
                         composable(Destinos.AdminBodegas.ruta) {
                             MarcoAdministrador(vm, vmAdmin, Destinos.AdminBodegas.ruta, ir, cerrar) {
                                 PantallaBodegasAdmin(vm, vmAdmin)
@@ -307,14 +312,14 @@ class MainActivity : ComponentActivity() {
                         composable(Destinos.JefeStock.ruta) {
                             MarcoJefe(vm, Destinos.JefeStock.ruta, ir, cerrar) { PantallaStockJefe(vm, ir) }
                         }
-                        composable(Destinos.JefeProductos.ruta) {
-                            MarcoJefe(vm, Destinos.JefeProductos.ruta, ir, cerrar) {
-                                PantallaCatalogoProductosJefe(vm, vmJefe)
-                            }
-                        }
                         composable(Destinos.JefeUbicaciones.ruta) {
                             MarcoJefe(vm, Destinos.JefeUbicaciones.ruta, ir, cerrar) {
                                 PantallaUbicacionesJefeBodega(vm, vmJefe)
+                            }
+                        }
+                        composable(Destinos.JefeQrProductos.ruta) {
+                            MarcoJefe(vm, Destinos.JefeQrProductos.ruta, ir, cerrar) {
+                                PantallaQrProductosJefe(vm, vmJefe)
                             }
                         }
                         composable(Destinos.JefeEquipo.ruta) {

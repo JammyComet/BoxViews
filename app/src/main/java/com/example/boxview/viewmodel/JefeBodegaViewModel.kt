@@ -107,57 +107,47 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
         require(dao.autorizadoJefe(jefeId, bodegaId) == 1) { "Acceso de jefatura no autorizado en esta bodega" }
     }
 
+    fun catalogoProductos(sucursalId: Long): Flow<List<Producto>> = dao.productosSucursal(sucursalId)
+    fun productosPendientesEntrega(bodegaId: Long): Flow<List<Producto>> = dao.productosPendientesEntregaBodega(bodegaId)
+
+    /** Vincula o reemplaza una etiqueta física; jamás crea producto ni modifica el stock. */
+    fun vincularQr(jefe: Usuario, bodegaId: Long, productoId: Long, lectura: String,
+                   resultado: (Boolean, String) -> Unit) = realizar({
+        db.withTransaction {
+            require(jefe.activo && jefe.rol == "JEFE_BODEGA") { "Solo jefatura de bodega puede vincular QR" }
+            comprobarJefe(jefe.id, bodegaId)
+            val producto = dao.productoPorId(productoId) ?: error("Producto no encontrado")
+            val bodegaActual = dao.bodegaAdministradaPorId(bodegaId) ?: error("Bodega inexistente")
+            require(producto.sucursalRegistroId == null || producto.sucursalRegistroId == bodegaActual.sucursalId) {
+                "El producto pertenece a otra sucursal"
+            }
+            if (producto.pendienteCatalogo) {
+                require(dao.productoPendienteEnRevision(bodegaId, productoId) > 0) {
+                    "Registra primero la llegada de la caja en la bodega para vincular el QR"
+                }
+            }
+            val qr = validarContenidoQr(lectura)
+            // No aceptar etiquetas que pertenezcan a otros productos, aunque se haya leído su código.
+            require(dao.productoPorCodigo(qr)?.id in listOf(null, productoId)) {
+                "Ese código identifica otro producto del catálogo"
+            }
+            val usado = dao.productoPorQr(qr)
+            require(usado == null || usado.id == productoId) {
+                "El QR ya está vinculado a ${usado?.codigo}"
+            }
+            if (producto.qrVinculado.equals(qr, ignoreCase = true)) {
+                "El producto ${producto.codigo} ya tiene ese QR"
+            } else {
+                require(dao.vincularQrProducto(productoId, qr) == 1) { "No se pudo guardar la etiqueta" }
+                "QR vinculado a ${producto.codigo}; su código y su stock no cambiaron"
+            }
+        }
+    }, resultado)
+
     private fun realizar(tarea: suspend () -> String, resultado: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try { resultado(true, tarea()) }
             catch (e: Exception) { resultado(false, mensajeErrorUsuario(e, "No se pudo completar la operación")) }
-        }
-    }
-
-    /**
-     * Crea un producto del catálogo compartido. No inventa existencias ni altera movimientos:
-     * un producto nuevo empieza sin stock hasta que se registre un ingreso real.
-     * El contenido del QR es solamente codigo, que las pantallas existentes ya pueden buscar.
-     */
-    fun crearProductoCatalogo(
-        jefe: Usuario, bodegaId: Long, codigoManual: String,
-        nombre: String, categoria: String, minimo: Int, codigoAutomatico: Boolean,
-        resultado: (Boolean, String, Producto?) -> Unit
-    ) {
-        viewModelScope.launch {
-            try {
-                val nuevo = db.withTransaction {
-                    comprobarJefe(jefe.id, bodegaId)
-                    val nombreLimpio = limpiarTextoCatalogo(nombre)
-                    val categoriaLimpia = limpiarTextoCatalogo(categoria)
-                    validarCamposCatalogo(nombreLimpio, categoriaLimpia, minimo)
-
-                    val nuevoId = dao.siguienteIdProducto()
-                    val codigo = if (codigoAutomatico) {
-                        var correlativo = nuevoId
-                        var candidato: String
-                        do {
-                            candidato = crearCodigoCatalogoAutomatico(correlativo)
-                            correlativo++
-                        } while (dao.productoPorCodigo(candidato) != null)
-                        candidato
-                    } else {
-                        normalizarCodigoCatalogo(codigoManual)
-                    }
-                    require(codigoCatalogoValido(codigo)) {
-                        "El código debe tener entre 3 y 40 caracteres: letras, números, guion o punto"
-                    }
-                    require(dao.productoPorCodigo(codigo) == null) {
-                        "El código $codigo ya está registrado"
-                    }
-                    val producto = Producto(nuevoId, codigo, nombreLimpio, categoriaLimpia, minimo)
-                    dao.guardarProducto(producto)
-                    producto
-                }
-                resultado(true, "Producto ${nuevo.codigo} registrado en el catálogo", nuevo)
-            } catch (e: Exception) {
-                resultado(false, mensajeErrorUsuario(e, "No se pudo crear el producto"), null)
-            }
         }
     }
 

@@ -41,6 +41,7 @@ fun PantallaStockJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVie
                     Column(Modifier.weight(1f)) {
                         Text(producto.nombre, style = MaterialTheme.typography.titleMedium)
                         Text("${producto.codigo} · ${producto.categoria}", style = MaterialTheme.typography.bodySmall)
+                        EstadoCatalogoProducto(producto, stockEnUbicacion = n)
                         val precio = precios.firstOrNull { it.productoId == producto.id }?.precioClp
                         Text("Precio venta: " + (precio?.let { "$" +
                             java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(it) + " CLP" }

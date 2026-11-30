@@ -28,7 +28,10 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
     if (escaneando) ModalEscaner("Consultar stock por QR o código de barras",
         cerrar = { escaneando = false }) { leido ->
         escaneando = false
-        filtro = leido.trim()
+        val encontrado = productos.firstOrNull {
+            com.example.boxview.viewmodel.coincideQrVinculado(leido, it.qrVinculado)
+        }
+        filtro = encontrado?.codigo ?: "Código no encontrado: ${leido.trim()}"
         consultaQr = leido.trim()
     }
     ColumnaOperador {
@@ -39,7 +42,7 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
             onClick = { consultaQr = ""; escaneando = true },
             icon = androidx.compose.material.icons.Icons.Default.QrCodeScanner)
         CampoFormulario("Buscar producto o código", filtro, { filtro = it; consultaQr = "" })
-        if (consultaQr.isNotBlank() && productos.none { it.codigo.equals(consultaQr, ignoreCase = true) }) {
+        if (consultaQr.isNotBlank() && productos.none { com.example.boxview.viewmodel.coincideQrVinculado(consultaQr, it.qrVinculado) }) {
             Text("El código leído no corresponde a un producto del catálogo.",
                 color = MaterialTheme.colorScheme.error)
         }
@@ -53,6 +56,7 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
                         Column(Modifier.weight(1f)) {
                             Text(p.nombre, style = MaterialTheme.typography.titleMedium)
                             Text("${p.codigo} · ${p.categoria}", style = MaterialTheme.typography.bodySmall)
+                            EstadoCatalogoProducto(p, stockEnUbicacion = n)
                             val precio = precios.firstOrNull { it.productoId == p.id }?.precioClp
                             Text("Precio venta: " + (precio?.let { "$" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(it) + " CLP" } ?: "Sin configurar"), style = MaterialTheme.typography.bodySmall)
                         }

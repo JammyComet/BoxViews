@@ -41,7 +41,7 @@ fun PantallaElegirTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMo
             val elegida = tiendas.firstOrNull { it.id == seleccion }
             if (elegida == null) error = "Selecciona una tienda"
             else tiendaVm.seleccionarTienda(vm.sesion, elegida) { ok, msg ->
-                if (ok) continuar() else error = msg
+                if (ok) { vm.establecerSucursalCatalogo(elegida.id); continuar() } else error = msg
             }
         })
     }

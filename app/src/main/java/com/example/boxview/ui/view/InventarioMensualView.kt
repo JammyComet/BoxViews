@@ -67,11 +67,14 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
         }
     }
 
-    fun agregarProducto(codigo: String) {
+    fun agregarProducto(codigo: String, escaneoQr: Boolean = false) {
         val pos = posicionActiva
         if (pos in estantesVacios) { mensaje = "El estante está confirmado vacío. Selecciona Volver a contar para editarlo"; return }
         if (pos == null) { mensaje = "Selecciona el estante que estás contando"; return }
-        val producto = productos.firstOrNull { it.codigo.equals(codigo.trim(), ignoreCase = true) }
+        val producto = productos.firstOrNull {
+            if (escaneoQr) com.example.boxview.viewmodel.coincideQrVinculado(codigo, it.qrVinculado)
+            else it.codigo.equals(codigo.trim(), ignoreCase = true)
+        }
         if (producto == null) { mensaje = "Código no registrado en el catálogo"; return }
         val i = filas.indexOfFirst { it.productoId == producto.id && it.posicionId == pos }
         if (i >= 0) {
@@ -158,7 +161,7 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
             if (lectorAbierto) {
                 CamaraEscaner(alLeer = { codigo ->
                     lectorAbierto = false
-                    agregarProducto(codigo)
+                    agregarProducto(codigo, escaneoQr = true)
                 })
             }
         }

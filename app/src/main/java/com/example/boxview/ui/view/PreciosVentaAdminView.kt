@@ -20,7 +20,7 @@ fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewM
     val sid = admin.sucursalActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
-    val productos by remember(sid) { admin.productos() }.collectAsState(initial = emptyList())
+    val productos by remember(sid) { admin.productos(sid) }.collectAsState(initial = emptyList())
     val precios by remember(sid) { admin.preciosVenta(sid) }.collectAsState(initial = emptyList())
     var elegido by remember(sid) { mutableStateOf<Long?>(null) }
     var monto by remember(sid) { mutableStateOf("") }

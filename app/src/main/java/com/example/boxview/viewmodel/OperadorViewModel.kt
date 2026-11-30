@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class OperadorViewModel(app: Application) : AndroidViewModel(app) {
@@ -41,6 +43,9 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var modoCaja by mutableStateOf("INGRESO")
         private set
+
+    private val sucursalCatalogo = MutableStateFlow(-1L)
+    fun establecerSucursalCatalogo(sucursalId: Long) { sucursalCatalogo.value = sucursalId }
 
     init {
         viewModelScope.launch {
@@ -91,6 +96,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                 val user = autenticar(correo, clave)
                 sesion = user
                 bodegaActiva = null
+                sucursalCatalogo.value = -1L
                 resultado(user != null, if (user == null) "Correo o contraseña incorrectos, o cuenta inactiva" else "")
             } catch (e: Exception) {
                 Log.e("BoxViewAcceso", "Error al consultar usuario o validar credenciales", e)
@@ -102,10 +108,12 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         val user = sesion ?: return resultado(false, "Debes iniciar sesión")
         viewModelScope.launch {
             if (dao.accesoBodega(user.id, bodega.id) == 0) resultado(false, "Bodega no autorizada")
-            else { bodegaActiva = bodega; cajaActivaId = null; resultado(true, "") }
+            else { bodegaActiva = bodega; sucursalCatalogo.value = bodega.sucursalId;
+                cajaActivaId = null; resultado(true, "") }
         }
     }
-    fun cerrarSesion() { sesion = null; bodegaActiva = null; codigoEscaneado = ""; cajaActivaId = null; modoCaja = "INGRESO" }
+    fun cerrarSesion() { sesion = null; bodegaActiva = null; codigoEscaneado = ""; cajaActivaId = null;
+        sucursalCatalogo.value = -1L; modoCaja = "INGRESO" }
     // Datos consultados para las pantallas.
     fun bodegasAutorizadas(): Flow<List<Bodega>> = dao.bodegasAutorizadas(sesion?.id ?: -1)
     fun sucursalesAdministrador(): Flow<List<Sucursal>> = dao.sucursalesAdministradas(sesion?.id ?: -1)
@@ -119,7 +127,12 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
     val bodegas = dao.todasBodegas()
     val sucursales = dao.sucursales()
     // Catalogo que consultan las pantallas.
-    val productos = dao.productos()
+    val productos: Flow<List<Producto>> = dao.productos().combine(sucursalCatalogo) { lista, sid ->
+        lista.filter { it.sucursalRegistroId == null || it.sucursalRegistroId == sid }
+    }
+    fun productosNuevosCaja(cajaId: Long): Flow<Int> = dao.nuevosEnCaja(cajaId)
+    fun productosCajaActual(): Flow<List<Producto>> =
+        dao.productosParaCaja(cajaActivaId ?: -1L, bodegaActiva?.sucursalId ?: -1L)
     fun posiciones() = dao.posiciones(bodegaActiva?.id ?: -1)
     fun campaniasBodega() = db.campaniasMensualesDao().listarPorUbicacion("BODEGA", bodegaActiva?.id ?: -1)
     // Existencias de la bodega activa.
@@ -208,6 +221,20 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                     if (confirmar) require(cantidades.keys == detalles.map { it.id }.toSet()) {
                         "Debes contar expresamente todas las líneas (cero también se registra)"
                     }
+                    if (confirmar) {
+                        detalles.filter { dao.productoPorId(it.productoId)?.pendienteCatalogo == true }.forEach { d ->
+                            val nuevo = dao.productoPorId(d.productoId)!!
+                            require(nuevo.sucursalRegistroId == caja.bodegaDestinoId.let { bid ->
+                                dao.bodegaAdministradaPorId(bid)?.sucursalId
+                            }) { "Producto nuevo destinado a otra sucursal" }
+                            require(!nuevo.qrVinculado.isNullOrBlank()) {
+                                "El jefe de bodega debe vincular el QR de ${nuevo.codigo} antes de confirmar"
+                            }
+                            require((cantidades[d.id] ?: 0) > 0) {
+                                "No se recibió ninguna unidad de ${nuevo.codigo}; conserva la entrega pendiente"
+                            }
+                        }
+                    }
                     val campañaEnCurso = db.campaniasMensualesDao().campañaActiva("BODEGA", bodega) > 0
                     val recepcion = if (campañaEnCurso) dao.posicionesActuales(bodega).firstOrNull {
                         it.tipo == "RECEPCION" && it.activa
@@ -244,6 +271,15 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                                 dao.guardarMovimiento(Movimiento(usuarioId = usuario.id, bodegaId = bodega,
                                     productoId = d.productoId, posicionOrigen = 0, posicionDestino = posicion,
                                     cantidad = aceptadas, tipo = "RECEPCION_CAJA"))
+                            }
+                        }
+                        // El alta del catálogo ocurre junto al movimiento de stock, de forma atómica.
+                        detalles.forEach { d ->
+                            val nuevo = dao.productoPorId(d.productoId)
+                            if (nuevo?.pendienteCatalogo == true) {
+                                require(dao.activarProductoRecibido(d.productoId) == 1) {
+                                    "El producto nuevo no pudo activarse en catálogo"
+                                }
                             }
                         }
                         dao.actualizarCaja(caja.copy(estado = if (diferencia) "CON_DIFERENCIA" else "RECIBIDA"))

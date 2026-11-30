@@ -25,8 +25,6 @@ fun PantallaStockJefe(base: OperadorViewModel, ir: (String) -> Unit) {
     var filtro by remember { mutableStateOf("") }
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Stock de la bodega", base.bodegaActiva?.nombre)
-        BotonAccion("Crear producto / consultar QR", outlined = true,
-            onClick = { ir(Destinos.JefeProductos.ruta) })
         CampoFormulario("Buscar producto o código", filtro, { filtro = it })
         productos.filter { it.nombre.contains(filtro, ignoreCase = true) ||
             it.codigo.contains(filtro, ignoreCase = true) }.forEach { p ->
@@ -36,6 +34,7 @@ fun PantallaStockJefe(base: OperadorViewModel, ir: (String) -> Unit) {
             TarjetaPanel {
                 Text("${p.codigo} · ${p.nombre}", fontWeight = FontWeight.Bold)
                 Text("${p.categoria} · Stock físico: $stock")
+                EstadoCatalogoProducto(p, stockEnUbicacion = stock)
                 if (reservado > 0) {
                     Text("Pendiente de despacho: $reservado · Disponible para pedidos: ${(stock - reservado).coerceAtLeast(0)}",
                         style = MaterialTheme.typography.bodySmall)

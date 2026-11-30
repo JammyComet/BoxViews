@@ -94,7 +94,8 @@ fun PantallaStockOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
             TarjetaPanel {
                 Text(p.nombre, fontWeight = FontWeight.Bold)
                 Text("${p.codigo} · ${p.categoria}", style = MaterialTheme.typography.bodySmall)
-                Text("Total: $total unidades", color = MaterialTheme.colorScheme.primary)
+                EstadoCatalogoProducto(p, stockEnUbicacion = total)
+                Text("Total en esta bodega: $total unidades", color = MaterialTheme.colorScheme.primary)
                 if (filas.isEmpty()) Text("Sin existencias en esta bodega", style = MaterialTheme.typography.bodySmall)
                 filas.forEach { stock ->
                     Text("${posiciones.find { it.id == stock.posicionId }?.let { rutaBodega(it, posiciones) } ?: "Posición"}: ${stock.cantidad}",

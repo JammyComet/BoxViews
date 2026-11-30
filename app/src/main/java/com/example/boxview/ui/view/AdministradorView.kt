@@ -45,7 +45,7 @@ fun PantallaElegirSucursalAdmin(base: OperadorViewModel, admin: AdministradorVie
         BotonAccion("Continuar", enabled = seleccion != null, onClick = {
             val sede = sucursales.firstOrNull { it.id == seleccion }
             if (sede != null) admin.elegirSucursal(usuario, sede) { ok, msg ->
-                mensaje = msg; if (ok) continuar()
+                mensaje = msg; if (ok) { base.establecerSucursalCatalogo(sede.id); continuar() }
             }
         })
     }
@@ -72,7 +72,8 @@ fun PantallaInicioAdmin(base: OperadorViewModel, admin: AdministradorViewModel, 
         }
         TarjetaPanel {
             Text("Gestión de sucursal", fontWeight = FontWeight.SemiBold)
-            BotonAccion("Abastecimiento externo", outlined = true, onClick = { ir(Destinos.AdminAbastecimiento.ruta) })
+            BotonAccion("Catálogo · Consultar y editar", outlined = true, onClick = { ir(Destinos.AdminProductos.ruta) })
+            BotonAccion("Solicitar abastecimiento / producto nuevo", outlined = true, onClick = { ir(Destinos.AdminAbastecimiento.ruta) })
             BotonAccion("Informes operativos y stock crítico", outlined = true, onClick = { ir(Destinos.AdminReportes.ruta) })
             BotonAccion("Administrar personal", outlined = true, onClick = { ir(Destinos.AdminPersonal.ruta) })
             BotonAccion("Configurar precios de venta", outlined = true, onClick = { ir(Destinos.AdminPrecios.ruta) })
@@ -297,7 +298,7 @@ fun PantallaMinimosAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
     val usuario = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     // Datos observados por esta pantalla.
-    val productos by remember { admin.productos() }.collectAsState(initial = emptyList())
+    val productos by remember(sid) { admin.productos(sid) }.collectAsState(initial = emptyList())
     val minimos by remember(sid) { admin.minimos(sid) }.collectAsState(initial = emptyList())
     var busqueda by remember { mutableStateOf("") }
     var editando by remember { mutableStateOf<Long?>(null) }
