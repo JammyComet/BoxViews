@@ -1,0 +1,20 @@
+package com.example.boxview.viewmodel
+
+import java.util.Locale
+
+/** Reglas puras del catálogo; se pueden probar sin Android ni Room. */
+fun limpiarTextoCatalogo(texto: String): String = texto.trim().replace(Regex("\\s+"), " ")
+
+fun normalizarCodigoCatalogo(texto: String): String = texto.trim().uppercase(Locale.ROOT)
+
+fun codigoCatalogoValido(codigo: String): Boolean =
+    codigo.matches(Regex("[A-Z0-9][A-Z0-9._-]{2,39}"))
+
+fun crearCodigoCatalogoAutomatico(numero: Long): String =
+    "PRD-" + numero.toString().padStart(5, '0')
+
+fun validarCamposCatalogo(nombre: String, categoria: String, minimo: Int) {
+    require(nombre.length in 3..80) { "El nombre debe tener entre 3 y 80 caracteres" }
+    require(categoria.length in 2..40) { "La categoría debe tener entre 2 y 40 caracteres" }
+    require(minimo in 0..100000) { "El mínimo debe estar entre 0 y 100000" }
+}

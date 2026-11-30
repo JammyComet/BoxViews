@@ -12,7 +12,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 
 // Muestra la pantalla de stock jefe.
 @Composable
-fun PantallaStockJefe(base: OperadorViewModel) {
+fun PantallaStockJefe(base: OperadorViewModel, ir: (String) -> Unit) {
     // Datos observados por esta pantalla.
     val productos by base.productos.collectAsState(initial = emptyList())
     val posiciones by remember(base.bodegaActiva?.id) { base.posiciones() }.collectAsState(initial = emptyList())
@@ -25,6 +25,8 @@ fun PantallaStockJefe(base: OperadorViewModel) {
     var filtro by remember { mutableStateOf("") }
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Stock de la bodega", base.bodegaActiva?.nombre)
+        BotonAccion("Crear producto / consultar QR", outlined = true,
+            onClick = { ir(Destinos.JefeProductos.ruta) })
         CampoFormulario("Buscar producto o código", filtro, { filtro = it })
         productos.filter { it.nombre.contains(filtro, ignoreCase = true) ||
             it.codigo.contains(filtro, ignoreCase = true) }.forEach { p ->

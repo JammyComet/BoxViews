@@ -305,7 +305,12 @@ class MainActivity : ComponentActivity() {
                             MarcoJefe(vm, Destinos.JefeIncidencias.ruta, ir, cerrar) { PantallaIncidenciasJefe(vm, vmJefe) }
                         }
                         composable(Destinos.JefeStock.ruta) {
-                            MarcoJefe(vm, Destinos.JefeStock.ruta, ir, cerrar) { PantallaStockJefe(vm) }
+                            MarcoJefe(vm, Destinos.JefeStock.ruta, ir, cerrar) { PantallaStockJefe(vm, ir) }
+                        }
+                        composable(Destinos.JefeProductos.ruta) {
+                            MarcoJefe(vm, Destinos.JefeProductos.ruta, ir, cerrar) {
+                                PantallaCatalogoProductosJefe(vm, vmJefe)
+                            }
                         }
                         composable(Destinos.JefeUbicaciones.ruta) {
                             MarcoJefe(vm, Destinos.JefeUbicaciones.ruta, ir, cerrar) {

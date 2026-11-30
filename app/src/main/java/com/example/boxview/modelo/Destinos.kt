@@ -30,6 +30,7 @@ sealed class Destinos(val ruta: String) {
     object JefeInventarios : Destinos("jefe_inventarios")
     object JefeIncidencias : Destinos("jefe_incidencias")
     object JefeStock : Destinos("jefe_stock")
+    object JefeProductos : Destinos("jefe_productos")
     object JefeUbicaciones : Destinos("jefe_ubicaciones")
     object JefeEquipo : Destinos("jefe_equipo")
     object JefeTiendaInicio : Destinos("jefe_tienda_inicio")

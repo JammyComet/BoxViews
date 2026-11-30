@@ -51,6 +51,8 @@ fun PantallaInicioJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel, ir: (
             Icons.Default.ReportProblem, onClick = { ir(Destinos.JefeIncidencias.ruta) })
         FilaOpcion("Consultar existencias", "Unidades por producto y estante",
             Icons.Default.Inventory2, onClick = { ir(Destinos.JefeStock.ruta) })
+        FilaOpcion("Catálogo de productos", "Registrar productos nuevos y mostrar sus QR",
+            Icons.Default.QrCode, onClick = { ir(Destinos.JefeProductos.ruta) })
         FilaOpcion("Gestionar ubicaciones", "Crear secciones, estanterías y subestantes",
             Icons.Default.Warehouse, onClick = { ir(Destinos.JefeUbicaciones.ruta) })
         FilaOpcion("Equipo y permisos", "Gestionar operadores de esta bodega",

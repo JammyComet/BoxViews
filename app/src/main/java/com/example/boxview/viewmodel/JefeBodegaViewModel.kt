@@ -114,6 +114,53 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Crea un producto del catálogo compartido. No inventa existencias ni altera movimientos:
+     * un producto nuevo empieza sin stock hasta que se registre un ingreso real.
+     * El contenido del QR es solamente codigo, que las pantallas existentes ya pueden buscar.
+     */
+    fun crearProductoCatalogo(
+        jefe: Usuario, bodegaId: Long, codigoManual: String,
+        nombre: String, categoria: String, minimo: Int, codigoAutomatico: Boolean,
+        resultado: (Boolean, String, Producto?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val nuevo = db.withTransaction {
+                    comprobarJefe(jefe.id, bodegaId)
+                    val nombreLimpio = limpiarTextoCatalogo(nombre)
+                    val categoriaLimpia = limpiarTextoCatalogo(categoria)
+                    validarCamposCatalogo(nombreLimpio, categoriaLimpia, minimo)
+
+                    val nuevoId = dao.siguienteIdProducto()
+                    val codigo = if (codigoAutomatico) {
+                        var correlativo = nuevoId
+                        var candidato: String
+                        do {
+                            candidato = crearCodigoCatalogoAutomatico(correlativo)
+                            correlativo++
+                        } while (dao.productoPorCodigo(candidato) != null)
+                        candidato
+                    } else {
+                        normalizarCodigoCatalogo(codigoManual)
+                    }
+                    require(codigoCatalogoValido(codigo)) {
+                        "El código debe tener entre 3 y 40 caracteres: letras, números, guion o punto"
+                    }
+                    require(dao.productoPorCodigo(codigo) == null) {
+                        "El código $codigo ya está registrado"
+                    }
+                    val producto = Producto(nuevoId, codigo, nombreLimpio, categoriaLimpia, minimo)
+                    dao.guardarProducto(producto)
+                    producto
+                }
+                resultado(true, "Producto ${nuevo.codigo} registrado en el catálogo", nuevo)
+            } catch (e: Exception) {
+                resultado(false, mensajeErrorUsuario(e, "No se pudo crear el producto"), null)
+            }
+        }
+    }
+
     // Alta y asignacion de operador.
     fun crearOperador(jefe: Usuario, bodegaId: Long, nombre: String, correo: String, clave: String, rut: String,
                       resultado: (Boolean, String) -> Unit) = realizar({

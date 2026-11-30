@@ -1,0 +1,11 @@
+# Android Studio y compilaciones
+.gradle/
+.idea/
+.kotlin/
+**/build/
+local.properties
+*.iml
+.DS_Store
+# No subir llaves de publicación al repositorio público
+*.jks
+*.keystore

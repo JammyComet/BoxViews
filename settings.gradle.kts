@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BoxView_Operador_Profesor"
+rootProject.name = "BoxView"
 include(":app")

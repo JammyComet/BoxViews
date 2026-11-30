@@ -37,6 +37,7 @@ fun MarcoJefe(vm: OperadorViewModel, ruta: String, ir: (String) -> Unit,
     val gestion = remember {
         listOf(
             EntradaMenu("Ubicaciones", Destinos.JefeUbicaciones.ruta, Icons.Default.Warehouse),
+            EntradaMenu("Catálogo de productos", Destinos.JefeProductos.ruta, Icons.Default.QrCode),
             EntradaMenu("Abastecimiento externo", Destinos.JefeAbastecimiento.ruta, Icons.Default.ShoppingCart),
             EntradaMenu("Equipo y permisos", Destinos.JefeEquipo.ruta, Icons.Default.Group)
         )

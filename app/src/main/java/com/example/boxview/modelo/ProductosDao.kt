@@ -13,6 +13,13 @@ interface ProductosDao {
     @Query("SELECT * FROM productos WHERE id=:id LIMIT 1")
     suspend fun productoPorId(id: Long): Producto?
 
+    // Catálogo global: evita repetir códigos, aunque se escriban con otras mayúsculas.
+    @Query("SELECT * FROM productos WHERE codigo = :codigo COLLATE NOCASE LIMIT 1")
+    suspend fun productoPorCodigo(codigo: String): Producto?
+
+    @Query("SELECT COALESCE(MAX(id), 0) + 1 FROM productos")
+    suspend fun siguienteIdProducto(): Long
+
     @Insert suspend fun guardarSucursal(valor: Sucursal)
 
     @Insert suspend fun guardarBodega(valor: Bodega)
