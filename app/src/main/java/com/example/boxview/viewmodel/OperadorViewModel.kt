@@ -12,22 +12,37 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.boxview.modelo.*
-import android.util.Base64
 import androidx.room.withTransaction
-import java.security.MessageDigest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import com.example.boxview.remoto.IdentidadSesion
+import com.example.boxview.remoto.SesionServidorRepository
+import retrofit2.HttpException
+import java.io.IOException
 
 class OperadorViewModel(app: Application) : AndroidViewModel(app) {
     // conexion a la base de datos
     // Conexion con la capa de datos.
     private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
+    private val servidor = SesionServidorRepository()
+    private var vigilanciaSesion: Job? = null
+    private var ingresando = false
+    private var cerrando = false
+    var sucursalSesion by mutableStateOf<Long?>(null)
+        private set
+    var avisoSesion by mutableStateOf("")
+        private set
     var preparado by mutableStateOf(false)
         private set
     var errorInicio by mutableStateOf("")
@@ -90,33 +105,100 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun ingresar(correo: String, clave: String, resultado: (Boolean, String) -> Unit) {
+        if (ingresando || cerrando || sesion != null) { resultado(false, "Espera a que termine la operación de sesión."); return }
+        ingresando = true
         viewModelScope.launch {
-            if (!preparado || errorInicio.isNotBlank()) { resultado(false, errorInicio.ifBlank { "Iniciando BoxView..." }); return@launch }
             try {
-                val user = autenticar(correo, clave)
+                if (!preparado || errorInicio.isNotBlank()) {
+                    resultado(false, errorInicio.ifBlank { "Iniciando BoxView..." }); return@launch
+                }
+                avisoSesion = ""
+                // Solo Spring Boot comprueba la contraseña. Room aporta el perfil y sus IDs locales.
+                val perfil = servidor.iniciar(correo, clave)
+                val user = dao.usuarioPorCorreo(perfil.correo.trim().lowercase())
+                    ?: error("La cuenta existe en el servidor, pero aún no tiene perfil local. Contacta a administración.")
+                val sucursales = when (user.rol) {
+                    "ADMIN_SUCURSAL" -> dao.sucursalesAdministradas(user.id).first().map { it.id }.toSet()
+                    "OPERADOR_BODEGA", "JEFE_BODEGA" -> dao.bodegasAutorizadas(user.id).first().map { it.sucursalId }.toSet()
+                    "TRABAJADOR_TIENDA", "JEFE_TIENDA" -> dao.tiendasAutorizadas(user.id).first().map { it.id }.toSet()
+                    else -> emptySet()
+                }
+                require(IdentidadSesion.compatible(perfil.correo, perfil.rol, perfil.sucursalId,
+                    user.correo, user.rol, user.activo, sucursales)) {
+                    "El perfil local no coincide con los permisos de la cuenta del servidor."
+                }
+                sucursalSesion = perfil.sucursalId
                 sesion = user
                 bodegaActiva = null
                 sucursalCatalogo.value = -1L
-                resultado(user != null, if (user == null) "Correo o contraseña incorrectos, o cuenta inactiva" else "")
+                vigilarSesion()
+                resultado(true, "")
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { servidor.cerrar() }
+                throw e
             } catch (e: Exception) {
-                Log.e("BoxViewAcceso", "Error al consultar usuario o validar credenciales", e)
-                resultado(false, "No se pudo comprobar el acceso. Inténtalo nuevamente.")
+                val revocada = servidor.cerrar()
+                if (!revocada) avisoSesion = "No se pudo confirmar la revocación de la sesión del servidor."
+                val mensaje = when (e) {
+                    is HttpException -> when (e.code()) {
+                        401 -> "Correo o contraseña incorrectos, o cuenta inactiva."
+                        403 -> "La cuenta no tiene permiso para ingresar."
+                        else -> "El servidor devolvió un error (${e.code()})."
+                    }
+                    is IOException -> "No hay conexión con BoxView. Revisa que el servidor esté disponible."
+                    is IllegalArgumentException, is IllegalStateException -> e.message ?: "No se pudo validar el perfil."
+                    else -> "No se pudo iniciar sesión. Inténtalo nuevamente."
+                }
+                resultado(false, mensaje)
+            } finally { ingresando = false }
+        }
+    }
+
+    private fun vigilarSesion() {
+        vigilanciaSesion?.cancel()
+        vigilanciaSesion = viewModelScope.launch {
+            while (sesion != null) {
+                delay(60_000)
+                try { servidor.verificar() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    val motivo = if (e is HttpException && e.code() == 401)
+                        "Tu sesión venció o fue revocada. Inicia sesión nuevamente."
+                    else "No se pudo verificar tu sesión con el servidor. Inicia sesión nuevamente."
+                    vigilanciaSesion = null
+                    cerrarSesion(motivo)
+                    break
+                }
             }
         }
     }
     fun elegirBodega(bodega: Bodega, resultado: (Boolean, String) -> Unit) {
         val user = sesion ?: return resultado(false, "Debes iniciar sesión")
         viewModelScope.launch {
-            if (dao.accesoBodega(user.id, bodega.id) == 0) resultado(false, "Bodega no autorizada")
+            if (bodega.sucursalId != sucursalSesion || dao.accesoBodega(user.id, bodega.id) == 0) resultado(false, "Bodega no autorizada")
             else { bodegaActiva = bodega; sucursalCatalogo.value = bodega.sucursalId;
                 cajaActivaId = null; resultado(true, "") }
         }
     }
-    fun cerrarSesion() { sesion = null; bodegaActiva = null; codigoEscaneado = ""; cajaActivaId = null;
-        sucursalCatalogo.value = -1L; modoCaja = "INGRESO" }
+    fun cerrarSesion(motivo: String = "") {
+        if (cerrando) return
+        cerrando = true
+        vigilanciaSesion?.cancel()
+        vigilanciaSesion = null
+        sesion = null; sucursalSesion = null; bodegaActiva = null; codigoEscaneado = ""; cajaActivaId = null
+        sucursalCatalogo.value = -1L; modoCaja = "INGRESO"
+        avisoSesion = motivo
+        viewModelScope.launch {
+            try {
+                if (!servidor.cerrar()) avisoSesion = listOf(motivo,
+                    "Sesión cerrada en este dispositivo; no se pudo confirmar la revocación en el servidor.")
+                    .filter { it.isNotBlank() }.joinToString(" ")
+            } finally { cerrando = false }
+        }
+    }
     // Datos consultados para las pantallas.
-    fun bodegasAutorizadas(): Flow<List<Bodega>> = dao.bodegasAutorizadas(sesion?.id ?: -1)
-    fun sucursalesAdministrador(): Flow<List<Sucursal>> = dao.sucursalesAdministradas(sesion?.id ?: -1)
+    fun bodegasAutorizadas(): Flow<List<Bodega>> = dao.bodegasAutorizadas(sesion?.id ?: -1).map { lista -> lista.filter { it.sucursalId == sucursalSesion } }
+    fun sucursalesAdministrador(): Flow<List<Sucursal>> = dao.sucursalesAdministradas(sesion?.id ?: -1).map { lista -> lista.filter { it.id == sucursalSesion } }
     fun permisoAdministrador(uid: Long, sid: Long): Flow<Int> = dao.observarAdministrador(uid, sid)
     fun minimosSucursal(sid: Long): Flow<List<MinimoSucursal>> = dao.minimosSucursal(sid)
     fun configuracionSucursal(sid: Long): Flow<ConfiguracionSucursal?> = dao.configuracionSucursal(sid)
@@ -573,24 +655,6 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                 resultado(true, "Conteo entregado a jefatura")
             } catch (e: Exception) { resultado(false, mensajeErrorUsuario(e, "No se pudo guardar el inventario")) }
         }
-    }
-
-    private suspend fun autenticar(correo: String, clave: String): Usuario? {
-        val usuario = dao.usuarioPorCorreo(correo.trim().lowercase()) ?: run {
-            Log.w("BoxViewAcceso", "Intento de acceso: correo no encontrado en la base instalada")
-            return null
-        }
-        if (!usuario.activo || usuario.rol !in listOf("OPERADOR_BODEGA", "JEFE_BODEGA", "TRABAJADOR_TIENDA", "JEFE_TIENDA", "ADMIN_SUCURSAL", "GERENTE")) {
-            Log.w("BoxViewAcceso", "Intento de acceso: usuario inactivo o rol no permitido")
-            return null
-        }
-        // comprobar contraseña
-        val coincide = withContext(Dispatchers.Default) {
-            val hashEsperado = hash(clave, Base64.decode(usuario.claveSal, Base64.NO_WRAP))
-            MessageDigest.isEqual(hashEsperado.toByteArray(), usuario.claveHash.toByteArray())
-        }
-        if (!coincide) Log.w("BoxViewAcceso", "Intento de acceso: contraseña distinta de la almacenada")
-        return if (coincide) usuario else null
     }
 
     // Reglas y cambios del traslado.

@@ -27,7 +27,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 fun PantallaElegirSucursalAdmin(base: OperadorViewModel, admin: AdministradorViewModel, continuar: () -> Unit) {
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
-    val sucursales by remember(usuario.id) { admin.sucursales(usuario.id) }.collectAsState(initial = emptyList())
+    val sucursales by remember(usuario.id) { base.sucursalesAdministrador() }.collectAsState(initial = emptyList())
     var seleccion by remember(usuario.id) { mutableStateOf<Long?>(null) }
     var mensaje by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -175,6 +175,8 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
         "JEFE_TIENDA" to "Jefe de tienda", "TRABAJADOR_TIENDA" to "Trabajador de tienda")
     ColumnaOperador {
         TituloSeccion("PERSONAL", "Usuarios y permisos", admin.sucursalActiva?.nombre)
+        Text("Los cambios de personal son locales por ahora. Las cuentas nuevas requieren alta en el servidor para iniciar sesión.",
+            style = MaterialTheme.typography.bodySmall)
         key(formVersion) {
             TarjetaPanel {
                 Text("Crear usuario", fontWeight = FontWeight.Bold)

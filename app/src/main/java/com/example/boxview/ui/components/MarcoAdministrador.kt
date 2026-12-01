@@ -19,7 +19,7 @@ fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, r
                        ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
     val sesion = base.sesion
     val sede = admin.sucursalActiva
-    if (sesion?.rol != "ADMIN_SUCURSAL" || sede == null) {
+    if (sesion?.rol != "ADMIN_SUCURSAL" || sede == null || sede.id != base.sucursalSesion) {
         AccesoNoDisponible(cerrar)
         return
     }
@@ -40,8 +40,7 @@ fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, r
             EntradaMenu("Abastecimiento externo", Destinos.AdminAbastecimiento.ruta, Icons.Default.ShoppingCart),
             EntradaMenu("Informes operativos", Destinos.AdminReportes.ruta, Icons.Default.Assessment),
             EntradaMenu("Precios de venta", Destinos.AdminPrecios.ruta, Icons.Default.AttachMoney),
-            EntradaMenu("Historial administrativo", Destinos.AdminHistorial.ruta, Icons.Default.History),
-            EntradaMenu("Catálogo remoto", Destinos.AdminCatalogoRemoto.ruta, Icons.Default.Cloud)
+            EntradaMenu("Historial administrativo", Destinos.AdminHistorial.ruta, Icons.Default.History)
         )
     }
     MenuRol("Administración · ${sede.nombre}", ruta, principales, ir, cerrar, contenido,

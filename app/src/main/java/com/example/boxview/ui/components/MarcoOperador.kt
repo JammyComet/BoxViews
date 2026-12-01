@@ -21,7 +21,7 @@ fun MarcoOperador(
     ir: (String) -> Unit, cerrar: () -> Unit,
     contenido: @Composable () -> Unit
 ) {
-    if (vm.sesion?.rol != "OPERADOR_BODEGA" || vm.bodegaActiva == null) {
+    if (vm.sesion?.rol != "OPERADOR_BODEGA" || vm.bodegaActiva == null || vm.bodegaActiva?.sucursalId != vm.sucursalSesion) {
         AccesoNoDisponible(cerrar)
         return
     }

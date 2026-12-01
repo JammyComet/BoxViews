@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.compose.rememberNavController
 import com.example.boxview.modelo.Destinos
 import com.example.boxview.ui.components.MarcoOperador
@@ -58,6 +60,20 @@ class MainActivity : ComponentActivity() {
                         navController.navigate(Destinos.Login.ruta) {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
+                        }
+                    }
+                    val entradaActual by navController.currentBackStackEntryAsState()
+                    LaunchedEffect(vm.sesion, entradaActual?.destination?.route) {
+                        val ruta = entradaActual?.destination?.route
+                        if (vm.sesion == null && ruta != null && ruta != Destinos.Splash.ruta && ruta != Destinos.Login.ruta) {
+                            vmJefe.cerrarSesion()
+                            vmTienda.cerrarSesion()
+                            vmJefeTienda.cerrarSesion()
+                            vmAdmin.cerrarSesion()
+                            navController.navigate(Destinos.Login.ruta) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
                     NavHost(navController = navController, startDestination = Destinos.Splash.ruta) {
@@ -240,11 +256,6 @@ class MainActivity : ComponentActivity() {
                         composable(Destinos.AdminProductos.ruta) {
                             MarcoAdministrador(vm, vmAdmin, Destinos.AdminProductos.ruta, ir, cerrar) {
                                 PantallaCatalogoProductosAdmin(vm, vmAdmin)
-                            }
-                        }
-                        composable(Destinos.AdminCatalogoRemoto.ruta) {
-                            MarcoAdministrador(vm, vmAdmin, Destinos.AdminCatalogoRemoto.ruta, ir, cerrar) {
-                                PantallaCatalogoServidor(vmAdmin)
                             }
                         }
                         composable(Destinos.AdminBodegas.ruta) {

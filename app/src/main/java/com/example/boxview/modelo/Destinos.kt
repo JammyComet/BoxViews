@@ -41,7 +41,6 @@ sealed class Destinos(val ruta: String) {
     object JefeTiendaUbicaciones : Destinos("jefe_tienda_ubicaciones")
     object AdminInicio : Destinos("admin_inicio")
     object AdminProductos : Destinos("admin_productos")
-    object AdminCatalogoRemoto : Destinos("admin_catalogo_remoto")
     object AdminBodegas : Destinos("admin_bodegas")
     object AdminPersonal : Destinos("admin_personal")
     object AdminMinimos : Destinos("admin_minimos")

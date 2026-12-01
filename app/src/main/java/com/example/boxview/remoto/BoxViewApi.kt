@@ -11,11 +11,14 @@ data class LoginServidorRequest(val correo: String, val contrasena: String)
 data class SesionServidorResponse(
     val token: String,
     val tipo: String,
+    val expiraEn: String,
     val usuarioId: Long,
     val correo: String,
     val rol: String,
     val sucursalId: Long?
 )
+
+data class UsuarioServidorResponse(val usuarioId: Long, val correo: String, val rol: String, val sucursalId: Long?)
 
 data class EstadoServidorResponse(val aplicacion: String, val estado: String)
 
@@ -36,6 +39,9 @@ interface BoxViewApi {
 
     @POST("api/auth/login")
     suspend fun iniciarSesion(@Body datos: LoginServidorRequest): SesionServidorResponse
+
+    @GET("api/auth/me")
+    suspend fun perfil(@Header("Authorization") autorizacion: String): UsuarioServidorResponse
 
     @GET("api/productos")
     suspend fun catalogo(@Header("Authorization") autorizacion: String): List<ProductoServidorResponse>

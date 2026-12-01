@@ -22,7 +22,8 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 fun PantallaElegirTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel, continuar: () -> Unit) {
     val uid: Long = vm.sesion?.id ?: -1L
     // Datos observados por esta pantalla.
-    val tiendas by remember(uid) { tiendaVm.tiendasAsignadas(uid) }.collectAsState(initial = emptyList())
+    val tiendasLocales by remember(uid) { tiendaVm.tiendasAsignadas(uid) }.collectAsState(initial = emptyList())
+    val tiendas = tiendasLocales.filter { it.id == vm.sucursalSesion }
     var seleccion by remember(uid) { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf("") }
     ColumnaOperador {

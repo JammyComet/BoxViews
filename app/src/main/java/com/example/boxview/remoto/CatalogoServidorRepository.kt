@@ -9,6 +9,9 @@ import okhttp3.OkHttpClient
 /** Aísla las peticiones Retrofit del ViewModel y de los componentes Compose. */
 class CatalogoServidorRepository {
     private val cliente = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .callTimeout(20, TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build()

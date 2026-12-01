@@ -15,7 +15,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 @Composable
 fun MarcoJefe(vm: OperadorViewModel, ruta: String, ir: (String) -> Unit,
               cerrar: () -> Unit, contenido: @Composable () -> Unit) {
-    if (vm.sesion?.rol != "JEFE_BODEGA" || vm.bodegaActiva == null) {
+    if (vm.sesion?.rol != "JEFE_BODEGA" || vm.bodegaActiva == null || vm.bodegaActiva?.sucursalId != vm.sucursalSesion) {
         AccesoNoDisponible(cerrar)
         return
     }

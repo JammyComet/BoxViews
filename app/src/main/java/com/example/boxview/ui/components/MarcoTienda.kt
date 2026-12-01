@@ -17,7 +17,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 @Composable
 fun MarcoTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel, ruta: String,
                 ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
-    if (vm.sesion?.rol != "TRABAJADOR_TIENDA" || tiendaVm.tiendaActiva == null) {
+    if (vm.sesion?.rol != "TRABAJADOR_TIENDA" || tiendaVm.tiendaActiva == null || tiendaVm.tiendaActiva?.id != vm.sucursalSesion) {
         AccesoNoDisponible(cerrar)
         return
     }

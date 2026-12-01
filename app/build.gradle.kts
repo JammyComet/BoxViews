@@ -8,6 +8,9 @@ plugins {
 
 }
 
+// URL de compilación, nunca introducida por el usuario en el login.
+fun literalConfig(valor: String) = "\"" + valor.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.example.boxview"
     compileSdk = 36
@@ -21,7 +24,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "BOXVIEW_API_URL", literalConfig(
+                providers.gradleProperty("boxviewApiUrl").orElse("http://10.0.2.2:8080/").get()))
+        }
         release {
+            buildConfigField("String", "BOXVIEW_API_URL", literalConfig(
+                providers.gradleProperty("boxviewReleaseApiUrl").orElse("").get()))
             // La optimización de AGP 9 no existe en AGP 8.10.
             isMinifyEnabled = false
         }
@@ -44,7 +53,7 @@ room {
 }
 
 dependencies {
-    // Integración inicial con el backend Java: solo lectura de catálogo remoto.
+    // API REST: sesión central y contratos reutilizables.
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     testImplementation("junit:junit:4.13.2")

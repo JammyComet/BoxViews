@@ -33,6 +33,8 @@ fun PantallaEquipoJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
 
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Equipo y permisos", "Operadores autorizados en ${bodega.nombre}")
+        Text("Los cambios de personal son locales por ahora. Las cuentas nuevas requieren alta en el servidor para iniciar sesión.",
+            style = MaterialTheme.typography.bodySmall)
         key(formVersion) {
             TarjetaPanel {
                 Text("Crear operador de bodega", fontWeight = FontWeight.Bold)

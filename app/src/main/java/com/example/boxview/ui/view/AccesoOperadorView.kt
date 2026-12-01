@@ -48,6 +48,7 @@ fun PantallaLoginOperador(vm: OperadorViewModel, continuar: () -> Unit) {
                 Text("Iniciando BoxView...")
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            if (vm.avisoSesion.isNotBlank()) Text(vm.avisoSesion, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (vm.errorInicio.isNotBlank()) Text(vm.errorInicio, color = MaterialTheme.colorScheme.error)
             if (vm.avisoInicio.isNotBlank()) Text(vm.avisoInicio, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (correo.isNotBlank() && !correoBienFormado(correo))
@@ -58,7 +59,7 @@ fun PantallaLoginOperador(vm: OperadorViewModel, continuar: () -> Unit) {
                     enviando = true
                     teclado?.hide()
                     vm.ingresar(correo, clave) { exito, mensaje ->
-                        if (exito) accesoCorrecto = true
+                        if (exito) { clave = ""; accesoCorrecto = true }
                         else {
                             enviando = false
                             error = mensaje

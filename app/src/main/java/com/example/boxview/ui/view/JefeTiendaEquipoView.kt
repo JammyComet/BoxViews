@@ -29,6 +29,8 @@ fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVi
     var formVersion by remember(sid) { mutableStateOf(0) }
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Equipo de tienda", "Trabajadores de ${tienda.tiendaActiva?.nombre.orEmpty()}")
+        Text("Los cambios de personal son locales por ahora. Las cuentas nuevas requieren alta en el servidor para iniciar sesión.",
+            style = MaterialTheme.typography.bodySmall)
         key(formVersion) {
             TarjetaPanel {
                 Text("Crear trabajador", fontWeight = FontWeight.Bold)
