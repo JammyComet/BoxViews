@@ -222,6 +222,8 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
     var minimoNuevo by remember(sid) { mutableStateOf("5") }
     var cantidadNueva by remember(sid) { mutableStateOf("") }
     var motivoNueva by remember(sid) { mutableStateOf("") }
+    var proveedorNueva by remember(sid) { mutableStateOf("") }
+    var precioUnitarioNuevo by remember(sid) { mutableStateOf("") }
     fichaPendienteEditar?.let { (solicitudId, producto) ->
         AlertDialog(onDismissRequest = { if (!procesando) fichaPendienteEditar = null },
             title = { Text("Editar ${producto.codigo} antes de cotizar") },
@@ -250,8 +252,9 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
     ColumnaOperador {
         TituloSeccion("ADMINISTRACIÓN", "Abastecimiento", "Solicitudes de la sucursal")
         TarjetaPanel {
-            Text("Solicitar abastecimiento", fontWeight = FontWeight.Bold)
-            Text("Puedes solicitar un producto del catálogo o definir uno nuevo para esta sucursal. " +
+            Text("Solicitar y cotizar para Gerencia", fontWeight = FontWeight.Bold)
+            Text("Esta solicitud iniciada por Administración se cotiza aquí y se envía directamente a Gerencia. " +
+                "Las solicitudes iniciadas por Bodega siguen llegando abajo para su cotización. " +
                 "Un producto nuevo NO entra al catálogo hasta que bodega vincule su QR y confirme la recepción.",
                 style = MaterialTheme.typography.bodySmall)
             SelectorSimple("Bodega receptora", bodegas.map { it.id to it.nombre }, bodegaNuevaSolicitud) {
@@ -281,11 +284,26 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
             CampoFormulario("Unidades a solicitar", cantidadNueva,
                 { cantidadNueva = it.filter(Char::isDigit).take(6) },
                 keyboardType = KeyboardType.Number, enabled = !procesando)
-            CampoFormulario("Motivo", motivoNueva, { motivoNueva = it.take(300) }, enabled = !procesando)
-            val cantidadesValidas = cantidadNueva.toIntOrNull()?.let { it in 1..100000 } == true
+            CampoFormulario("Motivo de la compra", motivoNueva, { motivoNueva = it.take(300) },
+                enabled = !procesando)
+            CampoFormulario("Proveedor cotizado", proveedorNueva,
+                { proveedorNueva = it.take(100) }, enabled = !procesando)
+            CampoFormulario("Precio unitario cotizado (CLP)", precioUnitarioNuevo,
+                { precioUnitarioNuevo = it.filter(Char::isDigit).take(10) },
+                keyboardType = KeyboardType.Number, enabled = !procesando)
+            val unidades = cantidadNueva.toIntOrNull()
+            val precio = precioUnitarioNuevo.toLongOrNull()
+            val cantidadesValidas = unidades != null && unidades in 1..100000
+            val precioValido = precio != null && precio in 1..1_000_000_000L &&
+                unidades != null && unidades.toLong() * precio <= 1_000_000_000_000L
             val minimoValido = minimoNuevo.toIntOrNull()?.let { it in 0..100000 } == true
-            BotonAccion("Crear solicitud de abastecimiento", enabled = !procesando &&
-                bodegaNuevaSolicitud != null && cantidadesValidas && motivoNueva.trim().length >= 5 &&
+            if (cantidadesValidas && precioValido) {
+                Text("Total cotizado: $${unidades!!.toLong() * precio!!} CLP",
+                    fontWeight = FontWeight.SemiBold)
+            }
+            BotonAccion("Enviar solicitud cotizada a Gerencia", enabled = !procesando &&
+                bodegaNuevaSolicitud != null && cantidadesValidas && precioValido &&
+                proveedorNueva.trim().length in 3..100 && motivoNueva.trim().length in 5..300 &&
                 (if (esProductoNuevo) nombreNuevo.trim().length >= 3 &&
                     categoriaNueva.trim().length >= 2 && minimoValido else productoExistente != null),
                 onClick = {
@@ -294,11 +312,12 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                         if (esProductoNuevo) null else productoExistente,
                         if (esProductoNuevo) AbastecimientoExternoViewModel.NuevoProductoSolicitado(
                             nombreNuevo, categoriaNueva, minimoNuevo.toInt()) else null,
-                        cantidadNueva.toInt(), motivoNueva) { ok, msg ->
+                        cantidadNueva.toInt(), motivoNueva, proveedorNueva, precioUnitarioNuevo.toLong()) { ok, msg ->
                             procesando = false; mensaje = msg
                             if (ok) {
                                 nombreNuevo = ""; categoriaNueva = ""; minimoNuevo = "5"
                                 cantidadNueva = ""; motivoNueva = ""; productoExistente = null
+                                proveedorNueva = ""; precioUnitarioNuevo = ""
                             }
                         }
                 })

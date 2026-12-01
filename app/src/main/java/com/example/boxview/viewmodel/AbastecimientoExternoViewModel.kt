@@ -92,11 +92,13 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Solicitud creada por Administración. Un producto nuevo recibe ID y ROP reservados
-     *  para mantener las relaciones de Room, pero NO pertenece al catálogo hasta recibirlo. */
+    /** Administración hace la solicitud Y la cotización de una sola vez.
+     *  Bodega conserva su flujo original: solicitar() -> enviar() desde Administración.
+     *  Si el producto es nuevo, la ficha ROP permanece pendiente hasta la recepción física. */
     fun solicitarDesdeAdmin(admin: Usuario, sid: Long, bid: Long,
                            productoExistenteId: Long?, nuevo: NuevoProductoSolicitado?,
-                           cantidad: Int, motivo: String,
+                           cantidad: Int, motivo: String, proveedorCotizado: String,
+                           precioUnitario: Long,
                            respuesta: (Boolean, String) -> Unit) = accion({
         db.withTransaction {
             require(admin.rol == "ADMIN_SUCURSAL" &&
@@ -111,6 +113,11 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
             }
             require(cantidad in 1..100000) { "Cantidad fuera de rango" }
             require(motivo.trim().length in 5..300) { "Escribe un motivo de 5 a 300 caracteres" }
+            require(proveedorCotizado.trim().length in 3..100) { "Indica el proveedor de la cotización" }
+            require(precioUnitario in 1..1_000_000_000L) { "Precio unitario inválido" }
+            require(cantidad.toLong() * precioUnitario <= 1_000_000_000_000L) {
+                "Cotización supera el límite permitido"
+            }
             val productoId = if (nuevo != null) {
                 val nombre = limpiarTextoCatalogo(nuevo.nombre)
                 val categoria = limpiarTextoCatalogo(nuevo.categoria)
@@ -142,14 +149,28 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
                 solicitanteId = admin.id, motivo = motivo.trim()))
             dao.nuevaLinea(LineaSolicitudExterna(solicitudId = solicitudId,
                 productoId = productoId, cantidad = cantidad))
+            // La cotización se persiste junto con la solicitud, en esta misma transacción.
+            require(dao.guardarProveedorCotizado(solicitudId, sid, proveedorCotizado.trim()) == 1) {
+                "No se pudo registrar el proveedor"
+            }
+            require(dao.guardarPrecioCotizado(solicitudId, productoId, precioUnitario) == 1) {
+                "No se pudo registrar el precio unitario"
+            }
+            require(dao.enviarAGerencia(solicitudId, sid, admin.id, System.currentTimeMillis(), "") == 1) {
+                "No se pudo enviar la cotización a Gerencia"
+            }
             val p = productosDao.productoPorId(productoId)!!
             dao.nuevoEvento(EventoSolicitudExterna(solicitudId = solicitudId, usuarioId = admin.id,
                 accion = if (nuevo != null) "SOLICITUD_PRODUCTO_NUEVO" else "CREADA_ADMIN",
                 detalle = "${p.codigo} · ${p.nombre} · $cantidad unidades"))
+            dao.nuevoEvento(EventoSolicitudExterna(solicitudId = solicitudId, usuarioId = admin.id,
+                accion = "ENVIADA_GERENCIA",
+                detalle = "Solicitud directa de Administración; proveedor: ${proveedorCotizado.trim()}; precio unitario: $precioUnitario CLP"))
             administracionDao.guardarEventoAdministrativo(EventoAdministrativo(sucursalId = sid,
                 usuarioId = admin.id, accion = "SOLICITUD_ABASTECIMIENTO",
-                detalle = "Solicitud #$solicitudId · ${p.codigo} · $cantidad unidades"))
-            "Solicitud #$solicitudId creada. ${if (nuevo != null) "Producto ${p.codigo} reservado (fuera del catálogo)" else "Producto ${p.codigo}"}. Continúa con cotización y aprobación."
+                detalle = "Solicitud #$solicitudId · ${p.codigo} · $cantidad unidades · enviada a Gerencia"))
+            "Solicitud #$solicitudId cotizada y enviada a Gerencia. " +
+                if (nuevo != null) "Producto ${p.codigo} reservado fuera del catálogo hasta su recepción." else "Producto ${p.codigo}."
         }
     }, respuesta)
 

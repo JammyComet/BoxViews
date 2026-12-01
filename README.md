@@ -3,7 +3,8 @@
 Aplicación Android en Kotlin con Jetpack Compose y Room.
 
 ## Funcionalidad
-- Administración solicita abastecimiento de productos existentes o nuevos.
+- Bodega inicia solicitudes que Administración cotiza antes de enviarlas a Gerencia.
+- Administración también puede iniciar solicitudes de productos existentes o nuevos, incluyendo motivo, proveedor y precio unitario en un solo formulario; estas van directamente a Gerencia.
 - Los productos nuevos reciben un código ROP provisional; no aparecen en el catálogo hasta confirmar la recepción física.
 - Se conservan cotización y aprobación de Gerencia.
 - En bodega se registra la llegada, se vincula un QR libre y se confirma la cantidad realmente recibida.
