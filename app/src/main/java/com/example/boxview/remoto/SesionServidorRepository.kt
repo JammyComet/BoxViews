@@ -45,6 +45,18 @@ class SesionServidorRepository(
     suspend fun catalogo(): List<ProductoServidorResponse> =
         api.catalogo("Bearer ${checkNotNull(actual).token}")
 
+    private fun autorizacion() = "Bearer ${checkNotNull(actual).token}"
+
+    suspend fun catalogoAdministracion() = api.catalogoAdministracion(autorizacion(), true)
+    suspend fun editarProducto(id: Long, datos: EditarProductoServidorRequest) = api.editarProducto(autorizacion(), id, datos)
+    suspend fun desactivarProducto(id: Long) = api.desactivarProducto(autorizacion(), id)
+    suspend fun reactivarProducto(id: Long) = api.reactivarProducto(autorizacion(), id)
+    suspend fun estadoEmpleado(correo: String, activo: Boolean) =
+        api.estadoEmpleado(autorizacion(), EstadoEmpleadoServidorRequest(correo, activo))
+    suspend fun registrarEmpleado(correo: String, clave: String, rol: String) =
+        api.registrarEmpleado(autorizacion(), AltaEmpleadoServidorRequest(correo, clave, rol))
+    suspend fun cambiarClave(actual: String, nueva: String) = api.cambiarClave(autorizacion(), CambiarClaveServidorRequest(actual, nueva))
+
     /** Descartar primero la sesión local. Un fallo de red no significa revocación confirmada. */
     suspend fun cerrar(): Boolean {
         val anterior = actual ?: return cierreConfirmado

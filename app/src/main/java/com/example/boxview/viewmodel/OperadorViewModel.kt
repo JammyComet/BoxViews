@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.example.boxview.remoto.IdentidadSesion
 import com.example.boxview.remoto.SesionServidorRepository
+import com.example.boxview.remoto.ProductoServidorResponse
+import com.example.boxview.remoto.EditarProductoServidorRequest
+import com.example.boxview.remoto.mensajeServidor
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -37,6 +40,74 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = db.inventarioDao()
     private val servidor = SesionServidorRepository()
     private var vigilanciaSesion: Job? = null
+    private var tareaCatalogo: Job? = null
+    var catalogoAdmin by mutableStateOf(CatalogoAdminEstado())
+        private set
+
+    fun cargarCatalogoAdmin() = operarCatalogoAdmin(null)
+
+    fun editarCatalogoAdmin(producto: ProductoServidorResponse, nombre: String, categoria: String, minimo: Int,
+        respuesta: (Boolean, String) -> Unit) = operarCatalogoAdmin({
+        val n = limpiarTextoCatalogo(nombre); val c = limpiarTextoCatalogo(categoria)
+        validarCamposCatalogo(n, c, minimo)
+        require(producto.activo && producto.sucursalRegistroId == sucursalSesion) { "Producto no editable" }
+        servidor.editarProducto(producto.id, EditarProductoServidorRequest(n, c, minimo))
+    }, respuesta)
+
+    fun cambiarEstadoCatalogoAdmin(producto: ProductoServidorResponse, respuesta: (Boolean, String) -> Unit) =
+        operarCatalogoAdmin({
+            require(producto.sucursalRegistroId == sucursalSesion) { "Producto de otra sucursal" }
+            if (producto.activo) servidor.desactivarProducto(producto.id) else servidor.reactivarProducto(producto.id)
+        }, respuesta)
+
+    private fun operarCatalogoAdmin(operacion: (suspend () -> Unit)?, respuesta: (Boolean, String) -> Unit = { _, _ -> }) {
+        val usuario = sesion ?: return
+        val sid = sucursalSesion ?: return
+        if (usuario.rol != "ADMIN_SUCURSAL" || tareaCatalogo?.isActive == true) return
+        catalogoAdmin = catalogoAdmin.copy(cargando = true, error = "")
+        tareaCatalogo = viewModelScope.launch {
+            var mutacionConfirmada = false
+            try {
+                if (operacion != null) { operacion(); mutacionConfirmada = true }
+                val productos = servidor.catalogoAdministracion().filter { it.sucursalRegistroId == sid }
+                catalogoAdmin = CatalogoAdminEstado(productos = productos)
+                if (operacion != null) respuesta(true, "Cambios guardados en el servidor")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val msg = if (mutacionConfirmada) "Cambio guardado; no se pudo actualizar la lista. Pulsa Actualizar."
+                    else mensajeServidor(e)
+                catalogoAdmin = CatalogoAdminEstado(error = msg)
+                if (operacion != null) respuesta(mutacionConfirmada, msg)
+            }
+        }
+    }
+
+    suspend fun estadoEmpleadoServidor(sid: Long, correo: String, activo: Boolean) {
+        require(sesion?.rol == "ADMIN_SUCURSAL" && sucursalSesion == sid) { "No administras esta sucursal" }
+        try { servidor.estadoEmpleado(correo, activo) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { throw IllegalArgumentException(mensajeServidor(e), e) }
+    }
+
+    suspend fun registrarEmpleadoServidor(sid: Long, correo: String, clave: String, rol: String) {
+        require(sesion?.rol == "ADMIN_SUCURSAL" && sucursalSesion == sid) { "No administras esta sucursal" }
+        try { servidor.registrarEmpleado(correo, clave, rol) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { throw IllegalArgumentException(mensajeServidor(e), e) }
+    }
+
+    fun cambiarClaveCuenta(actual: String, nueva: String, respuesta: (Boolean, String) -> Unit) {
+        if (sesion == null) return respuesta(false, "Inicia sesión")
+        viewModelScope.launch {
+            try {
+                validarNuevaClave(actual, nueva)
+                servidor.cambiarClave(actual, nueva)
+                cerrarSesion("Contraseña cambiada. Inicia sesión nuevamente.")
+                respuesta(true, "Contraseña cambiada")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { respuesta(false, mensajeServidor(e)) }
+        }
+    }
     private var ingresando = false
     private var cerrando = false
     var sucursalSesion by mutableStateOf<Long?>(null)
@@ -185,6 +256,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         cerrando = true
         vigilanciaSesion?.cancel()
         vigilanciaSesion = null
+        tareaCatalogo?.cancel(); tareaCatalogo = null; catalogoAdmin = CatalogoAdminEstado()
         sesion = null; sucursalSesion = null; bodegaActiva = null; codigoEscaneado = ""; cajaActivaId = null
         sucursalCatalogo.value = -1L; modoCaja = "INGRESO"
         avisoSesion = motivo

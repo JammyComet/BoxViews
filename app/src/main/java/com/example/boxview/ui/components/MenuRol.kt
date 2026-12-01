@@ -63,6 +63,8 @@ fun MenuRol(
                     icon = { Icon(Icons.Default.Warehouse, null) },
                     onClick = { scope.launch { drawer.close() }; ir(com.example.boxview.modelo.Destinos.Seleccion.ruta) })
             }
+            NavigationDrawerItem(label = { Text("Mi cuenta") }, selected = false,
+                onClick = { scope.launch { drawer.close() }; ir(com.example.boxview.modelo.Destinos.Cuenta.ruta) })
             NavigationDrawerItem(label = { Text("Cerrar sesión") }, selected = false,
                 icon = { Icon(Icons.Default.Logout, null) }, onClick = cerrar)
         }

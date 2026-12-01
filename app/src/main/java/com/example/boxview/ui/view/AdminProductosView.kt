@@ -8,7 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.boxview.modelo.Producto
+import com.example.boxview.remoto.ProductoServidorResponse
+import com.example.boxview.viewmodel.validarCamposCatalogo
+import com.example.boxview.viewmodel.limpiarTextoCatalogo
 import com.example.boxview.ui.components.*
 import com.example.boxview.viewmodel.AdministradorViewModel
 import com.example.boxview.viewmodel.OperadorViewModel
@@ -18,23 +20,37 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
     val usuario = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     if (usuario.rol != "ADMIN_SUCURSAL") return
-    val productos by remember(sid) { admin.productos(sid) }.collectAsState(initial = emptyList())
+    if (sid != base.sucursalSesion) return
+    val estado = base.catalogoAdmin
+    val productos = estado.productos
+    LaunchedEffect(usuario.id, sid) { base.cargarCatalogoAdmin() }
 
     var guardando by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf("") }
     var fallo by remember { mutableStateOf(false) }
     var filtro by remember { mutableStateOf("") }
-    var editando by remember { mutableStateOf<Producto?>(null) }
+    var editando by remember { mutableStateOf<ProductoServidorResponse?>(null) }
 
+    var cambiando by remember { mutableStateOf<ProductoServidorResponse?>(null) }
+    cambiando?.let { producto ->
+        AlertDialog(onDismissRequest = { if (!estado.cargando) cambiando = null },
+            title = { Text(if (producto.activo) "Desactivar ${producto.codigo}" else "Reactivar ${producto.codigo}") },
+            text = { Text("No se eliminarán las existencias ni el historial del producto.") },
+            confirmButton = { TextButton(enabled = !estado.cargando, onClick = {
+                cambiando = null
+                base.cambiarEstadoCatalogoAdmin(producto) { ok, texto -> mensaje = texto; fallo = !ok }
+            }) { Text("Confirmar") } },
+            dismissButton = { TextButton(onClick = { cambiando = null }) { Text("Cancelar") } })
+    }
     editando?.let { producto ->
-        DialogoEditarProducto(producto, guardando, alCerrar = { editando = null }, alGuardar = { n, c, m ->
+        DialogoEditarProducto(producto, guardando || estado.cargando, alCerrar = { editando = null }, alGuardar = { n, c, m ->
             guardando = true
             mensaje = ""
-            admin.editarProductoCatalogo(usuario, sid, producto.id, n, c, m) { ok, texto ->
+            base.editarCatalogoAdmin(producto, n, c, m) { ok, texto ->
                 guardando = false
                 mensaje = texto
                 fallo = !ok
-                if (ok) editando = null
+                editando = null
             }
         })
     }
@@ -49,6 +65,10 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
         }
         TarjetaPanel {
             Text("Productos registrados (${productos.size})", fontWeight = FontWeight.Bold)
+            BotonAccion("Actualizar", enabled = !estado.cargando, outlined = true, onClick = { base.cargarCatalogoAdmin() })
+            if (estado.cargando) CircularProgressIndicator()
+            if (estado.error.isNotBlank()) Text(estado.error, color = MaterialTheme.colorScheme.error)
+            if (mensaje.isNotBlank()) Text(mensaje, color = if (fallo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             CampoFormulario("Buscar en el catálogo", filtro, { filtro = it })
             productos.filter { filtro.isBlank() || it.nombre.contains(filtro, true) ||
                 it.codigo.contains(filtro, true) }.forEach { producto ->
@@ -56,14 +76,16 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
                     Text("${producto.codigo} · ${producto.nombre}", fontWeight = FontWeight.SemiBold)
                     Text("${producto.categoria} · Mínimo: ${producto.minimo}",
                         style = MaterialTheme.typography.bodySmall)
-                    EstadoCatalogoProducto(producto)
+                    EtiquetaEstado(if (producto.activo) "Activo" else "Inactivo", warning = !producto.activo)
+                    EtiquetaEstado(if (producto.qrVinculado.isNullOrBlank()) "QR pendiente" else "QR vinculado", warning = producto.qrVinculado.isNullOrBlank())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { editando = producto }) { Text("Editar producto") }
+                        TextButton(enabled = producto.activo && !estado.cargando, onClick = { editando = producto }) { Text("Editar producto") }
+                        TextButton(enabled = !estado.cargando, onClick = { cambiando = producto }) { Text(if (producto.activo) "Desactivar" else "Reactivar") }
                     }
                 }
                 HorizontalDivider()
             }
-            if (productos.isEmpty()) Text("El catálogo está vacío")
+            if (productos.isEmpty() && !estado.cargando && estado.error.isBlank()) Text("El catálogo está vacío")
         }
     }
 }
@@ -72,7 +94,7 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
 /** Administración no modifica códigos; bodega administra el QR sin cambiar la identidad. */
 @Composable
 private fun DialogoEditarProducto(
-    producto: Producto,
+    producto: ProductoServidorResponse,
     guardando: Boolean,
     alCerrar: () -> Unit,
     alGuardar: (String, String, Int) -> Unit
@@ -81,6 +103,9 @@ private fun DialogoEditarProducto(
     var categoria by remember(producto.id) { mutableStateOf(producto.categoria) }
     var minimo by remember(producto.id) { mutableStateOf(producto.minimo.toString()) }
     val valorMinimo = minimo.toIntOrNull()
+    val validos = valorMinimo != null && runCatching {
+        validarCamposCatalogo(limpiarTextoCatalogo(nombre), limpiarTextoCatalogo(categoria), valorMinimo)
+    }.isSuccess
     AlertDialog(
         onDismissRequest = { if (!guardando) alCerrar() },
         title = { Text("Editar ${producto.codigo}") },
@@ -92,13 +117,13 @@ private fun DialogoEditarProducto(
                 CampoFormulario("Categoría", categoria, { categoria = it }, enabled = !guardando)
                 CampoFormulario("Mínimo (unidades)", minimo, { minimo = it.filter(Char::isDigit) },
                     keyboardType = KeyboardType.Number, enabled = !guardando)
+                if (!validos) Text("Revisa el nombre (3–80), categoría (2–40) y mínimo (0–100000).", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (guardando) CircularProgressIndicator()
             }
         },
         confirmButton = {
             TextButton(onClick = { alGuardar(nombre, categoria, valorMinimo!!) }, enabled =
-                !guardando && nombre.trim().length >= 3 && categoria.trim().length >= 2 &&
-                valorMinimo != null && valorMinimo in 0..100000) { Text("Guardar cambios") }
+                !guardando && validos) { Text("Guardar cambios") }
         },
         dismissButton = { TextButton(onClick = alCerrar, enabled = !guardando) { Text("Cancelar") } }
     )

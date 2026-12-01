@@ -4,6 +4,7 @@ package com.example.boxview.modelo
 sealed class Destinos(val ruta: String) {
     object Splash : Destinos("splash")
     object Login : Destinos("login")
+    object Cuenta : Destinos("cuenta_servidor")
     object Seleccion : Destinos("seleccion")
     object Inicio : Destinos("inicio")
     object Stock : Destinos("stock")

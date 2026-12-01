@@ -24,6 +24,18 @@ class SesionServidorRepositoryTest {
         override suspend fun catalogo(autorizacion: String): List<ProductoServidorResponse> {
             encabezado = autorizacion; return emptyList()
         }
+        private val producto = ProductoServidorResponse(17, "ROP-017", "Polera", "Vestuario", 3, null, 1, true)
+        override suspend fun catalogoAdministracion(autorizacion: String, incluirInactivos: Boolean): List<ProductoServidorResponse> {
+            encabezado = autorizacion; check(incluirInactivos); return listOf(producto)
+        }
+        override suspend fun editarProducto(autorizacion: String, id: Long, datos: EditarProductoServidorRequest): ProductoServidorResponse {
+            encabezado = autorizacion; check(id == producto.id); return producto.copy(nombre = datos.nombre, categoria = datos.categoria, minimo = datos.minimo)
+        }
+        override suspend fun desactivarProducto(autorizacion: String, id: Long) { encabezado = autorizacion; check(id == producto.id) }
+        override suspend fun reactivarProducto(autorizacion: String, id: Long): ProductoServidorResponse { encabezado = autorizacion; check(id == producto.id); return producto }
+        override suspend fun estadoEmpleado(autorizacion: String, datos: EstadoEmpleadoServidorRequest) { encabezado = autorizacion }
+        override suspend fun registrarEmpleado(autorizacion: String, datos: AltaEmpleadoServidorRequest) { encabezado = autorizacion }
+        override suspend fun cambiarClave(autorizacion: String, datos: CambiarClaveServidorRequest) { encabezado = autorizacion }
         override suspend fun cerrarSesion(autorizacion: String) {
             logout++; encabezado = autorizacion
             if (fallaLogout) throw IOException("sin conexión")
@@ -50,6 +62,20 @@ class SesionServidorRepositoryTest {
         repo.iniciar("admin@boxview.cl", "clave"); api.fallaLogout = true
         assertFalse(repo.cerrar())
         assertTrue(runCatching { repo.catalogo() }.isFailure)
+    }
+    @Test fun catalogoYClaveReutilizanSesion() = runBlocking {
+        val api = ApiFalsa(); val repo = SesionServidorRepository { api }
+        assertTrue(runCatching { repo.catalogoAdministracion() }.isFailure)
+        repo.iniciar("admin@boxview.cl", "clave")
+        assertEquals(17L, repo.catalogoAdministracion().single().id)
+        assertEquals("Camisa", repo.editarProducto(17, EditarProductoServidorRequest("Camisa", "Vestuario", 2)).nombre)
+        repo.desactivarProducto(17); assertTrue(repo.reactivarProducto(17).activo)
+        repo.registrarEmpleado("nuevo@boxview.cl", "claveNueva123", "OPERADOR_BODEGA")
+        repo.estadoEmpleado("nuevo@boxview.cl", false)
+        repo.cambiarClave("clave", "claveNueva123")
+        assertEquals("Bearer token-prueba", api.encabezado); assertEquals(1, api.login)
+        repo.cerrar()
+        assertTrue(runCatching { repo.editarProducto(17, EditarProductoServidorRequest("Camisa", "Vestuario", 2)) }.isFailure)
     }
     @Test fun noAbreSegundaSesion() = runBlocking {
         val api = ApiFalsa(); val repo = SesionServidorRepository { api }

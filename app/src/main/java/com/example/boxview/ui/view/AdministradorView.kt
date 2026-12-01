@@ -175,7 +175,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
         "JEFE_TIENDA" to "Jefe de tienda", "TRABAJADOR_TIENDA" to "Trabajador de tienda")
     ColumnaOperador {
         TituloSeccion("PERSONAL", "Usuarios y permisos", admin.sucursalActiva?.nombre)
-        Text("Los cambios de personal son locales por ahora. Las cuentas nuevas requieren alta en el servidor para iniciar sesión.",
+        Text("El alta y el estado de cuenta se guardan en el servidor. El nombre y las asignaciones de bodega o tienda aún se gestionan en este dispositivo.",
             style = MaterialTheme.typography.bodySmall)
         key(formVersion) {
             TarjetaPanel {
@@ -197,7 +197,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                     onClick = {
                         procesando = true
                         procesandoCreacion = true
-                        admin.crearEmpleado(usuario, sid, nombre, correo, rut, clave, rol, bodegaId) { ok, msg ->
+                        admin.crearEmpleado(base, usuario, sid, nombre, correo, rut, clave, rol, bodegaId) { ok, msg ->
                             mensaje = msg
                             procesando = false
                             procesandoCreacion = false
@@ -222,7 +222,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                 if (p.rol != "ADMIN_SUCURSAL") {
                     if (editando == p.id) {
                         CampoFormulario("Nombre", editNombre, { editNombre = it })
-                        CampoFormulario("Correo", editCorreo, { editCorreo = it }, keyboardType = KeyboardType.Email)
+                        CampoFormulario("Correo de acceso", editCorreo, {}, keyboardType = KeyboardType.Email, enabled = false)
                     BotonAccion("Guardar cambios", enabled = !procesando && editNombre.trim().length >= 3 &&
                         correoBienFormado(editCorreo), onClick = {
                             procesando = true
@@ -235,7 +235,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                     BotonAccion(if (p.activo) "Desactivar cuenta" else "Activar cuenta", outlined = true,
                         enabled = !procesando, onClick = {
                             procesando = true
-                            admin.activarEmpleado(usuario, sid, p.id, !p.activo) { _, msg ->
+                            admin.activarEmpleado(base, usuario, sid, p.id, !p.activo) { _, msg ->
                                 procesando = false; mensaje = msg
                             }
                         })

@@ -118,6 +118,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
     private fun accion(operacion: suspend () -> String, respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try { respuesta(true, operacion()) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "No se pudo completar la operación")) }
         }
     }
@@ -198,7 +199,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
         }
     }, respuesta)
 
-    fun crearEmpleado(admin: Usuario, sid: Long, nombre: String, correo: String, rut: String,
+    fun crearEmpleado(base: OperadorViewModel, admin: Usuario, sid: Long, nombre: String, correo: String, rut: String,
                       clave: String, rol: String, bodegaId: Long?, respuesta: (Boolean, String) -> Unit) = accion({
         val nombreLimpio = nombre.trim()
         val mail = correo.trim().lowercase()
@@ -206,24 +207,33 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
         require(nombreLimpio.length in 3..90) { "Escriba el nombre completo" }
         require(mail.matches(Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))) { "Correo no válido" }
         require(rutValido(rutLimpio)) { "RUT no válido" }
-        require(clave.length >= 8) { "La contraseña debe tener al menos 8 caracteres" }
+        require(clave.length >= 8 && clave.toByteArray(Charsets.UTF_8).size <= 72) { "La contraseña debe tener al menos 8 caracteres y como máximo 72 bytes" }
         require(rol in setOf("JEFE_BODEGA", "OPERADOR_BODEGA", "JEFE_TIENDA", "TRABAJADOR_TIENDA")) { "Rol no permitido" }
         val sal = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = withContext(Dispatchers.Default) { hashClave(clave, sal) }
-        db.withTransaction {
+        // Validar antes de enviar el alta; Room no comparte IDs con MySQL.
+        suspend fun comprobarAlta() {
             comprobar(admin, sid)
             if (rol.endsWith("BODEGA")) require(bodegaId != null && dao.abasteceSucursal(bodegaId, sid) == 1) {
                 "Elija una bodega activa de esta sucursal"
             }
-            require(dao.usuarioPorCorreo(mail) == null) { "El correo ya está registrado" }
+            require(dao.usuarioPorCorreo(mail) == null) { "El correo ya está registrado localmente" }
             require(dao.existeRut(rutLimpio) == 0) { "El RUT ya está registrado" }
+        }
+        db.withTransaction { comprobarAlta() }
+        base.registrarEmpleadoServidor(sid, mail, clave, rol)
+        try { db.withTransaction {
+            comprobarAlta()
             val uid = dao.siguienteIdUsuario()
             dao.guardarUsuario(Usuario(uid, nombreLimpio, mail, hash,
                 Base64.encodeToString(sal, Base64.NO_WRAP), rol, rut = rutLimpio))
             if (rol.endsWith("BODEGA")) dao.guardarPermiso(UsuarioBodega(uid, bodegaId!!))
             else dao.asignarUsuarioTienda(UsuarioSucursal(uid, sid))
             evento(admin, sid, "USUARIO_CREADO", "$nombreLimpio · $rol")
-            "Usuario creado y asignado"
+            "Usuario registrado en el servidor y asignado en este dispositivo"
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            throw IllegalStateException("Alta remota confirmada; el perfil local no se guardó. Reintenta con los mismos datos.", e)
         }
     }, respuesta)
 
@@ -237,16 +247,16 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
             require(limpio.length in 3..90) { "Nombre no válido" }
             require(mail.matches(Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))) { "Correo no válido" }
             val anterior = dao.usuarioPorId(uid) ?: error("Cuenta inexistente")
-            if (anterior.correo != mail) require(dao.usuarioPorCorreo(mail) == null) { "El correo ya existe" }
+            require(anterior.correo == mail) { "El correo de acceso no se puede modificar en esta etapa" }
             dao.editarDatosEmpleado(uid, limpio, mail)
             evento(admin, sid, "USUARIO_EDITADO", "Usuario $uid")
             "Datos actualizados"
         }
     }, respuesta)
 
-    fun activarEmpleado(admin: Usuario, sid: Long, uid: Long, activo: Boolean,
+    fun activarEmpleado(base: OperadorViewModel, admin: Usuario, sid: Long, uid: Long, activo: Boolean,
                         respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        suspend fun comprobarCambio() {
             comprobar(admin, sid)
             require(dao.sucursalResponsableEmpleado(uid, sid) == 1) { "El estado de esta cuenta lo gestiona su sucursal responsable" }
             if (!activo) {
@@ -283,9 +293,17 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+        val correo = db.withTransaction { comprobarCambio(); dao.usuarioPorId(uid)?.correo ?: error("Cuenta inexistente") }
+        base.estadoEmpleadoServidor(sid, correo, activo)
+        try { db.withTransaction {
+            comprobarCambio()
             require(dao.activarEmpleado(uid, activo) == 1) { "No se pudo actualizar" }
             evento(admin, sid, if (activo) "USUARIO_ACTIVADO" else "USUARIO_DESACTIVADO", "Usuario $uid")
-            "Estado de cuenta actualizado"
+            "Estado de cuenta actualizado en el servidor y este dispositivo"
+        } } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            throw IllegalStateException("Estado remoto actualizado; el cambio local quedó pendiente. Reintenta.", e)
         }
     }, respuesta)
 

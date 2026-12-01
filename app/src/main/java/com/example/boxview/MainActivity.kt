@@ -95,6 +95,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        composable(Destinos.Cuenta.ruta) {
+                            if (vm.sesion == null) AccesoNoDisponible(cerrar)
+                            else PantallaCuentaServidor(vm, volver = { navController.popBackStack() })
+                        }
                         composable(Destinos.Seleccion.ruta) {
                             if (vm.sesion == null) AccesoNoDisponible(cerrar)
                             else if (vm.sesion?.rol == "ADMIN_SUCURSAL") {
