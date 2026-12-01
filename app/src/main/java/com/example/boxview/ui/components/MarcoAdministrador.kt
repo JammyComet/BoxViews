@@ -40,7 +40,8 @@ fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, r
             EntradaMenu("Abastecimiento externo", Destinos.AdminAbastecimiento.ruta, Icons.Default.ShoppingCart),
             EntradaMenu("Informes operativos", Destinos.AdminReportes.ruta, Icons.Default.Assessment),
             EntradaMenu("Precios de venta", Destinos.AdminPrecios.ruta, Icons.Default.AttachMoney),
-            EntradaMenu("Historial administrativo", Destinos.AdminHistorial.ruta, Icons.Default.History)
+            EntradaMenu("Historial administrativo", Destinos.AdminHistorial.ruta, Icons.Default.History),
+            EntradaMenu("Catálogo remoto", Destinos.AdminCatalogoRemoto.ruta, Icons.Default.Cloud)
         )
     }
     MenuRol("Administración · ${sede.nombre}", ruta, principales, ir, cerrar, contenido,

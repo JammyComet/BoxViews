@@ -242,6 +242,11 @@ class MainActivity : ComponentActivity() {
                                 PantallaCatalogoProductosAdmin(vm, vmAdmin)
                             }
                         }
+                        composable(Destinos.AdminCatalogoRemoto.ruta) {
+                            MarcoAdministrador(vm, vmAdmin, Destinos.AdminCatalogoRemoto.ruta, ir, cerrar) {
+                                PantallaCatalogoServidor(vmAdmin)
+                            }
+                        }
                         composable(Destinos.AdminBodegas.ruta) {
                             MarcoAdministrador(vm, vmAdmin, Destinos.AdminBodegas.ruta, ir, cerrar) {
                                 PantallaBodegasAdmin(vm, vmAdmin)

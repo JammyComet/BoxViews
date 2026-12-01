@@ -32,6 +32,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     kotlinOptions {
         jvmTarget = "11"
@@ -43,6 +44,10 @@ room {
 }
 
 dependencies {
+    // Integración inicial con el backend Java: solo lectura de catálogo remoto.
+    implementation("com.squareup.retrofit2:retrofit:2.11.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    testImplementation("junit:junit:4.13.2")
 
     // Navegación del ejemplo MyApplication002_FIN
     implementation("androidx.navigation:navigation-compose:2.9.5")
