@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Stock y diferencias de tienda.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*

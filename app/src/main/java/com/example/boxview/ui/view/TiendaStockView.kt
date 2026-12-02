@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Consulta de stock disponible en tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*

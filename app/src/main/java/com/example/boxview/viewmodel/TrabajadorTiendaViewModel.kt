@@ -10,7 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,9 +19,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // operaciones de tienda
-class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
+class TrabajadorTiendaViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
     private val operaciones = db.operacionesTiendaDao()
     private val preciosVenta = db.preciosVentaDao()
@@ -170,7 +172,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
                 require(acceso == 1) { "Acceso no autorizado a esta sucursal" }
                 // cargar posiciones de tienda
                 // Operacion agrupada en Room.
-                db.withTransaction { asegurarUbicacionesTienda(dao, tienda.id) }
+                transacciones.ejecutar { asegurarUbicacionesTienda(dao, tienda.id) }
                 tiendaActiva = tienda
                 cajaActivaId = null
                 limpiarFormularioRecepcion()
@@ -197,7 +199,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
                 // La lectura QR (o código manual equivalente) confirma la llegada física,
                 // pero no aumenta el stock: éste se registra tras la comprobación.
                 if (caja.estado == "EN_TRANSITO") {
-                    db.withTransaction {
+                    transacciones.ejecutar {
                         require(dao.registrarLlegadaTienda(caja.id, sid) == 1) {
                             "La caja cambió de estado. Actualiza la lista e inténtalo nuevamente"
                         }
@@ -221,7 +223,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             try {
-                val conDiferencia = db.withTransaction {
+                val conDiferencia = transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Tienda no autorizada" }
                     val campañaEnCurso = db.campaniasMensualesDao().campañaActiva("TIENDA", sid) > 0
                     val caja = dao.cajaPorId(id) ?: error("La caja ya no existe")
@@ -324,7 +326,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Acceso no autorizado")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Tienda no autorizada" }
                     require(db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0 &&
                         operaciones.inventarioAbierto(sid) == 0) { "Los estantes están congelados durante todo el inventario mensual" }
@@ -378,7 +380,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (jefe?.rol != "JEFE_TIENDA") return respuesta(false,"Acceso de jefatura requerido")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.jefeAutorizadoTienda(jefe.id,sid)==1) { "Sin permiso de jefatura" }
                     val inv=operaciones.buscarInventario(invId) ?: error("Inventario inexistente")
                     require(inv.sucursalId==sid && inv.estado=="ABIERTO") { "Inventario no abierto" }
@@ -396,7 +398,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false,"Acceso de trabajador requerido")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id,sid)==1) { "Sin permiso de tienda" }
                     val inv=operaciones.buscarInventario(invId) ?: error("Inventario inexistente")
                     require(inv.sucursalId==sid && inv.estado=="ABIERTO") { "Inventario no abierto" }
@@ -418,7 +420,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Acceso de trabajador requerido")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Sin permiso de tienda" }
                     val inv = operaciones.buscarInventario(invId) ?: error("Inventario inexistente")
                     require(inv.sucursalId == sid && inv.estado == "ABIERTO") { "Inventario no disponible" }
@@ -457,7 +459,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (jefe?.rol != "JEFE_TIENDA") return respuesta(false,"Acceso de jefatura requerido")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.jefeAutorizadoTienda(jefe.id,sid)==1) { "Sin permiso de jefatura" }
                     val inv=operaciones.buscarInventario(invId) ?: error("Inventario inexistente")
                     require(inv.sucursalId==sid && inv.estado=="ABIERTO") { "Inventario ya cerrado" }
@@ -480,7 +482,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Trabajador no autorizado")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Sin permiso en tienda" }
                     val ubicacionSalida = dao.posicionTiendaPorId(posicionId) ?: error("Ubicación no encontrada")
                     require((db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0 &&
@@ -526,7 +528,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Trabajador no autorizado")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Sin permiso de tienda" }
                     require(operaciones.confirmarTiendaVacia(inventarioId, sid, usuario.id,
                         System.currentTimeMillis()) == 1) { "La revisión no corresponde a una tienda vacía abierta" }
@@ -543,7 +545,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (jefe?.rol != "JEFE_TIENDA") return respuesta(false, "Jefatura no autorizada")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.jefeAutorizadoTienda(jefe.id, sid) == 1) { "Sin permiso de jefatura" }
                     require(nombre.trim().length in 3..80 && mesCampaniaInventario(nombre).isNotBlank()) { "Escribe mes y año al comienzo, por ejemplo Noviembre 2026 - Zona A" }
                     require(operaciones.inventarioAbierto(sid) == 0) { "Ya existe un inventario abierto" }
@@ -595,7 +597,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Trabajador no autorizado")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Sin permiso de tienda" }
                     val inv = operaciones.buscarInventario(inventarioId) ?: error("Inventario inexistente")
                     require(inv.sucursalId == sid && inv.estado == "ABIERTO") { "Inventario no disponible" }
@@ -635,7 +637,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario?.rol != "TRABAJADOR_TIENDA") return respuesta(false, "Trabajador no autorizado")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.trabajadorAutorizadoTienda(usuario.id, sid) == 1) { "Sin permiso de tienda" }
                     val inv = operaciones.buscarInventario(inventarioId) ?: error("Inventario inexistente")
                     require(inv.sucursalId == sid && inv.estado == "ABIERTO") { "Inventario cerrado o de otra sucursal" }
@@ -671,7 +673,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (jefe?.rol != "JEFE_TIENDA") return respuesta(false, "Jefatura no autorizada")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.jefeAutorizadoTienda(jefe.id, sid) == 1) { "Sin permiso de jefatura" }
                     require(motivo.trim().length in 5..250) { "Justifica la cancelación del conteo" }
                     require(operaciones.cancelarInventario(inventarioId, sid, jefe.id,
@@ -693,7 +695,7 @@ class TrabajadorTiendaViewModel(app: Application) : AndroidViewModel(app) {
         if (jefe?.rol != "JEFE_TIENDA") return respuesta(false, "Jefatura no autorizada")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.jefeAutorizadoTienda(jefe.id, sid) == 1) { "Sin permiso de jefatura" }
                     val inv = operaciones.buscarInventario(inventarioId) ?: error("Inventario inexistente")
                     require(inv.sucursalId == sid && inv.estado == "ABIERTO") { "Inventario ya cerrado" }

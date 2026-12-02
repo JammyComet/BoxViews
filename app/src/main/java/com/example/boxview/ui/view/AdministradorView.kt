@@ -1,6 +1,10 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Sucursales, personal, bodegas y stock mínimo.
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +14,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +73,7 @@ fun PantallaInicioAdmin(base: OperadorViewModel, admin: AdministradorViewModel, 
             Text(bodegas.firstOrNull { it.id == configuracion?.bodegaPrincipalId }?.nombre ?: "Sin bodega principal")
             BotonAccion("Administrar bodegas", onClick = { ir(Destinos.AdminBodegas.ruta) })
         }
+        TarjetaIndicadorExterno(base)
         TarjetaPanel {
             Text("Gestión de sucursal", fontWeight = FontWeight.SemiBold)
             BotonAccion("Catálogo · Consultar y editar", outlined = true, onClick = { ir(Destinos.AdminProductos.ruta) })
@@ -85,6 +89,7 @@ fun PantallaInicioAdmin(base: OperadorViewModel, admin: AdministradorViewModel, 
 // Muestra la pantalla de bodegas admin.
 @Composable
 fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val user = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     // Datos observados por esta pantalla.
@@ -103,7 +108,7 @@ fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
             CampoFormulario("Nombre de bodega", nombre, { nombre = it })
             BotonAccion("Crear bodega", enabled = !bloqueado && nombre.trim().length >= 3, onClick = {
                 bloqueado = true
-                admin.crearBodega(user, sid, nombre) { ok, msg ->
+                admin.crearBodega(user, sid, nombre) { ok, msg -> avisarOperacion(ok, msg);
                     bloqueado = false; mensaje = msg; if (ok) nombre = ""
                 }
             })
@@ -119,7 +124,7 @@ fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
                     CampoFormulario("Nuevo nombre", nombreEditado, { nombreEditado = it })
                     BotonAccion("Guardar nombre", enabled = !bloqueado && nombreEditado.trim().length >= 3, onClick = {
                         bloqueado = true
-                        admin.renombrarBodega(user, sid, b.id, nombreEditado) { ok, msg ->
+                        admin.renombrarBodega(user, sid, b.id, nombreEditado) { ok, msg -> avisarOperacion(ok, msg);
                             bloqueado = false; mensaje = msg; if (ok) editar = null
                         }
                     })
@@ -128,7 +133,7 @@ fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
                 if (b.activa && config?.bodegaPrincipalId != b.id) {
                     BotonAccion("Establecer como principal", outlined = true, enabled = !bloqueado, onClick = {
                         bloqueado = true
-                        admin.elegirPrincipal(user, sid, b.id) { _, msg -> bloqueado = false; mensaje = msg }
+                        admin.elegirPrincipal(user, sid, b.id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); bloqueado = false; mensaje = msg }
                     })
                 }
                 BotonAccion(if (b.activa) "Desactivar bodega" else "Activar bodega", outlined = true,
@@ -142,7 +147,7 @@ fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
             text = { Text("Solo es posible desactivar bodegas sin stock, personal ni operaciones pendientes.") },
             confirmButton = { TextButton(onClick = {
                 confirmar = null; bloqueado = true
-                admin.cambiarEstadoBodega(user, sid, b.id, !b.activa) { _, msg -> bloqueado = false; mensaje = msg }
+                admin.cambiarEstadoBodega(user, sid, b.id, !b.activa) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); bloqueado = false; mensaje = msg }
             }) { Text("Confirmar") } }, dismissButton = { TextButton(onClick = { confirmar = null }) { Text("Cancelar") } })
     }
 }
@@ -150,6 +155,7 @@ fun PantallaBodegasAdmin(base: OperadorViewModel, admin: AdministradorViewModel)
 // Formulario para crear y asignar usuarios.
 @Composable
 fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val usuario = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     // Datos observados por esta pantalla.
@@ -169,17 +175,36 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
     var mensaje by remember(sid) { mutableStateOf("") }
     var procesando by remember { mutableStateOf(false) }
     var procesandoCreacion by remember { mutableStateOf(false) }
-    var mostrandoExito by remember(sid) { mutableStateOf(false) }
-    var formVersion by remember(sid) { mutableStateOf(0) }
+    var revisionCampos by remember(sid) { mutableIntStateOf(0) }
+    var altaConfirmada by remember(sid) { mutableStateOf(false) }
+    LaunchedEffect(revisionCampos) {
+        if (altaConfirmada) {
+            kotlinx.coroutines.delay(4000)
+            altaConfirmada = false
+        }
+    }
+    var recuperar by remember { mutableStateOf<Usuario?>(null) }
+    var claveTemporal by remember { mutableStateOf("") }
+    recuperar?.let { p ->
+        AlertDialog(onDismissRequest = { if (!procesando) { recuperar = null; claveTemporal = "" } },
+            title = { Text("Restablecer contraseña") }, text = { Column {
+                Text("Verifica la identidad de ${p.nombre} antes de entregar la nueva contraseña. Se cerrarán sus sesiones existentes.")
+                CampoFormulario("Nueva contraseña", claveTemporal, { claveTemporal = it }, esContrasena = true, enabled = !procesando)
+            } }, confirmButton = { TextButton(enabled = !procesando && claveTemporal.length >= 8 && claveTemporal.toByteArray(Charsets.UTF_8).size <= 72, onClick = {
+                procesando = true
+                val nueva = claveTemporal
+                base.ejecutarOperacionServidor({ restablecerEmpleado(p.correo,nueva) }) { ok, msg -> procesando = false; avisarOperacion(ok,msg); if (ok) { recuperar = null; claveTemporal = "" } }
+            }) { Text(if (procesando) "Guardando…" else "Confirmar") } }, dismissButton = { TextButton(enabled = !procesando, onClick = { recuperar = null; claveTemporal = "" }) { Text("Cancelar") } })
+    }
     val roles = listOf("JEFE_BODEGA" to "Jefe de bodega", "OPERADOR_BODEGA" to "Operador de bodega",
         "JEFE_TIENDA" to "Jefe de tienda", "TRABAJADOR_TIENDA" to "Trabajador de tienda")
     ColumnaOperador {
         TituloSeccion("PERSONAL", "Usuarios y permisos", admin.sucursalActiva?.nombre)
         Text("El alta y el estado de cuenta se guardan en el servidor. El nombre y las asignaciones de bodega o tienda aún se gestionan en este dispositivo.",
             style = MaterialTheme.typography.bodySmall)
-        key(formVersion) {
-            TarjetaPanel {
+        TarjetaPanel(animarContenido = false) {
                 Text("Crear usuario", fontWeight = FontWeight.Bold)
+                key(revisionCampos) {
                 CampoFormulario("Nombre completo", nombre, { nombre = it })
                 CampoFormulario("Correo", correo, { correo = it }, keyboardType = KeyboardType.Email)
                 CampoFormulario("RUT", rut, { rut = it })
@@ -192,23 +217,39 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                         bodegaId = it
                     }
                 }
-                BotonAccion("Crear y asignar usuario", enabled = !procesando && !procesandoCreacion && nombre.trim().length >= 3 && correoBienFormado(correo) &&
+                }
+                BotonAccion("Crear y asignar usuario", cargando = procesandoCreacion, enabled = !procesando && !procesandoCreacion && nombre.trim().length >= 3 && correoBienFormado(correo) &&
                     com.example.boxview.viewmodel.rutValido(rut) && clave.length >= 8 && (!rol.endsWith("BODEGA") || bodegas.any { it.id == bodegaId && it.activa }),
                     onClick = {
                         procesando = true
                         procesandoCreacion = true
+                        altaConfirmada = false
                         admin.crearEmpleado(base, usuario, sid, nombre, correo, rut, clave, rol, bodegaId) { ok, msg ->
-                            mensaje = msg
+                            if (!ok) avisarOperacion(false, msg)
+                            mensaje = if (ok) "" else msg
                             procesando = false
                             procesandoCreacion = false
                             if (ok) {
                                 nombre = ""; correo = ""; rut = ""; clave = ""; bodegaId = null
-                                formVersion += 1
-                                mostrandoExito = true
+                                altaConfirmada = true
+                                revisionCampos++
                             }
                         }
                     })
-            }
+                AnimatedVisibility(visible = altaConfirmada,
+                    enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Surface(color = ARENA, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Image(painterResource(R.drawable.mascota_celebrando), null, Modifier.size(56.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("¡Usuario creado!", fontWeight = FontWeight.SemiBold, color = TINTA)
+                                Text("La cuenta quedó registrada y asignada.", style = MaterialTheme.typography.bodySmall, color = TINTA)
+                            }
+                        }
+                    }
+                }
         }
         if (mensaje.isNotBlank()) Text(mensaje)
         personas.forEach { p ->
@@ -226,16 +267,17 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                     BotonAccion("Guardar cambios", enabled = !procesando && editNombre.trim().length >= 3 &&
                         correoBienFormado(editCorreo), onClick = {
                             procesando = true
-                            admin.editarEmpleado(usuario, sid, p.id, editNombre, editCorreo) { ok, msg ->
+                            admin.editarEmpleado(usuario, sid, p.id, editNombre, editCorreo) { ok, msg -> avisarOperacion(ok, msg);
                                 procesando = false; procesandoCreacion = false; mensaje = msg; if (ok) editando = null
                             }
                         })
                     } else BotonAccion("Editar datos", outlined = true, enabled = !procesando,
                         onClick = { editando = p.id; editNombre = p.nombre; editCorreo = p.correo })
+                    if (p.activo) BotonAccion("Restablecer contraseña", outlined = true, enabled = !procesando, onClick = { recuperar = p; claveTemporal = "" })
                     BotonAccion(if (p.activo) "Desactivar cuenta" else "Activar cuenta", outlined = true,
                         enabled = !procesando, onClick = {
                             procesando = true
-                            admin.activarEmpleado(base, usuario, sid, p.id, !p.activo) { _, msg ->
+                            admin.activarEmpleado(base, usuario, sid, p.id, !p.activo) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                                 procesando = false; mensaje = msg
                             }
                         })
@@ -249,14 +291,6 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
             }
         }
     
-    LaunchedEffect(mostrandoExito) {
-        if (mostrandoExito) {
-            delay(1800)
-            mostrandoExito = false
-        }
-    }
-    DialogoEstadoCreacionUsuario(visible = procesandoCreacion || mostrandoExito, creando = procesandoCreacion,
-        mensajeExito = "Usuario creado con éxito")
 
     if (permisoUsuario != null) TarjetaPanel {            val jefe = personas.firstOrNull { it.id == permisoUsuario }?.rol == "JEFE_BODEGA"
             Text(if (jefe) "Asignación del jefe" else "Permisos del operador", fontWeight = FontWeight.Bold)
@@ -267,7 +301,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                 val uid = permisoUsuario ?: return@BotonAccion
                 val bid = permisoBodega ?: return@BotonAccion
                 procesando = true
-                admin.reasignarJefeBodega(usuario, sid, uid, bid) { _, msg ->
+                admin.reasignarJefeBodega(usuario, sid, uid, bid) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                     procesando = false; mensaje = msg; permisoUsuario = null
                 }
             })
@@ -276,7 +310,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                 val uid = permisoUsuario ?: return@BotonAccion
                 val bid = permisoBodega ?: return@BotonAccion
                 procesando = true
-                admin.asignarOperadorBodega(usuario, sid, uid, bid, false) { _, msg ->
+                admin.asignarOperadorBodega(usuario, sid, uid, bid, false) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                     procesando = false; mensaje = msg; permisoUsuario = null
                 }
             })
@@ -285,7 +319,7 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
                     val uid = permisoUsuario ?: return@BotonAccion
                     val bid = permisoBodega ?: return@BotonAccion
                     procesando = true
-                    admin.asignarOperadorBodega(usuario, sid, uid, bid, true) { _, msg ->
+                    admin.asignarOperadorBodega(usuario, sid, uid, bid, true) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                         procesando = false; mensaje = msg; permisoUsuario = null
                     }
                 })
@@ -297,45 +331,37 @@ fun PantallaPersonalAdmin(base: OperadorViewModel, admin: AdministradorViewModel
 // Muestra la pantalla de minimos admin.
 @Composable
 fun PantallaMinimosAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
-    val usuario = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
-    // Datos observados por esta pantalla.
-    val productos by remember(sid) { admin.productos(sid) }.collectAsState(initial = emptyList())
-    val minimos by remember(sid) { admin.minimos(sid) }.collectAsState(initial = emptyList())
-    var busqueda by remember { mutableStateOf("") }
+    val avisar = recordarAvisoOperacion()
+    val consulta = recordarConsultaServidor(sid) { base.stockServidor(sid) }
+    var filtro by remember { mutableStateOf("") }
     var editando by remember { mutableStateOf<Long?>(null) }
     var valor by remember { mutableStateOf("") }
-    var mensaje by remember { mutableStateOf("") }
-    var procesando by remember { mutableStateOf(false) }
-    val mapa = minimos.associate { it.productoId to it.minimo }
+    var guardando by remember { mutableStateOf(false) }
     ColumnaOperador {
-        TituloSeccion("CONFIGURACIÓN", "Stock mínimo", "Los mínimos afectan solo a esta sucursal")
-        CampoFormulario("Buscar producto", busqueda, { busqueda = it })
-        if (mensaje.isNotBlank()) Text(mensaje)
-        productos.filter { it.codigo.contains(busqueda, true) || it.nombre.contains(busqueda, true) }.forEach { p ->
-            TarjetaPanel {
-                Text(p.nombre, fontWeight = FontWeight.SemiBold)
-                Text("${p.codigo} · Mínimo: ${mapa[p.id] ?: p.minimo}" + if (p.id in mapa) " (sucursal)" else " (general)",
-                    style = MaterialTheme.typography.bodySmall)
-                if (editando == p.id) {
-                    CampoFormulario("Nuevo mínimo", valor, { if (it.isEmpty() || (it.all(Char::isDigit) && it.length <= 6)) valor = it },
-                        keyboardType = KeyboardType.Number)
-                    BotonAccion("Guardar mínimo", enabled = !procesando && (valor.toIntOrNull() ?: -1) in 0..100000, onClick = {
-                        procesando = true
-                        admin.guardarMinimo(usuario, sid, p.id, valor.toIntOrNull()) { ok, msg ->
-                            procesando = false; mensaje = msg; if (ok) editando = null
-                        }
-                    })
-                    BotonAccion("Restaurar mínimo general", outlined = true, enabled = !procesando, onClick = {
-                        procesando = true
-                        admin.guardarMinimo(usuario, sid, p.id, null) { ok, msg ->
-                            procesando = false; mensaje = msg; if (ok) editando = null
-                        }
-                    })
-                } else BotonAccion("Configurar mínimo", outlined = true, onClick = {
-                    editando = p.id; valor = (mapa[p.id] ?: p.minimo).toString()
-                })
-            }
+        TituloSeccion("CONFIGURACIÓN", "Stock mínimo", "Mínimos por sucursal · ${admin.sucursalActiva?.nombre}")
+        Text("Puedes definir un mínimo propio de esta sucursal o restaurar el mínimo general del catálogo.", style = MaterialTheme.typography.bodySmall)
+        EstadoConsultaServidor(consulta)
+        CampoFormulario("Buscar producto", filtro, { filtro = it })
+        consulta.datos?.productos.orEmpty().filter { it.activo && (it.codigo.contains(filtro, true) || it.nombre.contains(filtro, true)) }.forEach { p ->
+            key(p.id) { TarjetaPanel {
+                Text("${p.codigo} · ${p.nombre}", fontWeight = FontWeight.SemiBold)
+                Text("Mínimo: ${consulta.datos?.minimo(p) ?: p.minimo} · General: ${p.minimo} · Stock: ${consulta.datos?.cantidad(p.id) ?: 0}")
+                    if (editando == p.id) {
+                        CampoFormulario("Nuevo mínimo", valor, { valor = it.filter(Char::isDigit).take(6) }, keyboardType = KeyboardType.Number)
+                        BotonAccion("Guardar mínimo", cargando = guardando, enabled = (valor.toIntOrNull() ?: -1) in 0..100000, onClick = {
+                            guardando = true
+                            base.ejecutarOperacionServidor({ guardarMinimo(sid, p.id, valor.toInt()) }) { ok, msg ->
+                                guardando = false; avisar(ok, msg); if (ok) { editando = null; consulta.actualizar() }
+                            }
+                        })
+                        BotonAccion("Restaurar mínimo general", outlined = true, enabled = !guardando, onClick = {
+                            guardando = true
+                            base.ejecutarOperacionServidor({ restaurarMinimo(sid, p.id) }) { ok, msg -> guardando = false; avisar(ok, msg); if (ok) { editando = null; consulta.actualizar() } }
+                        })
+                        BotonAccion("Cancelar", outlined = true, enabled = !guardando, onClick = { editando = null })
+                    } else BotonAccion("Configurar mínimo", outlined = true, enabled = !guardando && !consulta.cargando, onClick = { editando = p.id; valor = (consulta.datos?.minimo(p) ?: p.minimo).toString() })
+            } }
         }
     }
 }

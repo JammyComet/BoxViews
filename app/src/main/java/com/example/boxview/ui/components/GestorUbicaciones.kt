@@ -1,6 +1,5 @@
 package com.example.boxview.ui.components
 
-// Componente: Componente para organizar y editar ubicaciones.
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +31,7 @@ fun GestorUbicaciones(
     renombrar: (Long, String, (Boolean, String) -> Unit) -> Unit,
     cambiarEstado: (Long, Boolean, (Boolean, String) -> Unit) -> Unit
 ) {
+    val avisarOperacion = recordarAvisoOperacion()
     var nombre by remember { mutableStateOf("") }
     var tipo by remember { mutableStateOf("SECCION") }
     var padreId by remember { mutableStateOf<Long?>(null) }
@@ -76,7 +76,7 @@ fun GestorUbicaciones(
             BotonAccion("Crear ubicación", enabled = !ocupado && nombre.trim().length >= 2 &&
                 (tipo == "SECCION" || padre != null), onClick = {
                 ocupado = true
-                crear(nombre, tipo, padre?.id, zonaFinal, categoriaFinal) { ok, msg ->
+                crear(nombre, tipo, padre?.id, zonaFinal, categoriaFinal) { ok, msg -> avisarOperacion(ok, msg);
                     ocupado = false; mensaje = msg
                     if (ok) { nombre = ""; padreId = null }
                 }
@@ -105,7 +105,7 @@ fun GestorUbicaciones(
                             BotonAccion("Guardar nombre", enabled = !ocupado && nuevoNombre.trim().length >= 2,
                                 onClick = {
                                     ocupado = true
-                                    renombrar(fila.id, nuevoNombre) { ok, msg ->
+                                    renombrar(fila.id, nuevoNombre) { ok, msg -> avisarOperacion(ok, msg);
                                         ocupado = false; mensaje = msg
                                         if (ok) editando = false
                                     }
@@ -120,7 +120,7 @@ fun GestorUbicaciones(
                         BotonAccion(if (fila.activa) "Desactivar" else "Activar", outlined = true,
                             enabled = !ocupado, onClick = {
                                 ocupado = true
-                                cambiarEstado(fila.id, !fila.activa) { _, msg ->
+                                cambiarEstado(fila.id, !fila.activa) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                                     ocupado = false; mensaje = msg
                                 }
                             })

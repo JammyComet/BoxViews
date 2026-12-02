@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Ubicaciones y estantes de tienda.
 import androidx.compose.runtime.*
 import com.example.boxview.modelo.*
 import com.example.boxview.ui.components.*

@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Historial del jefe de tienda.
 import com.example.boxview.modelo.*
 
 import androidx.compose.material3.*

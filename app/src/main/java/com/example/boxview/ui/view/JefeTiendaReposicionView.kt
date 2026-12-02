@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Reposición sugerida y pedidos para tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +15,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 @Composable
 fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel,
                                 jefe: JefeTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -53,7 +53,8 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
     }
 
     ColumnaOperador {
-        TituloSeccion("REPOSICIÓN", "Solicitudes de mercadería", tienda.tiendaActiva?.nombre)
+        TituloSeccion("REPOSICIÓN", "Solicitudes internas locales", tienda.tiendaActiva?.nombre)
+        Text("Estas operaciones todavía pertenecen al inventario local de este dispositivo y no modifican el stock oficial.", style = MaterialTheme.typography.bodySmall)
         if (bodegas.isEmpty()) {
             TarjetaPanel { Text("La sucursal no tiene una bodega activa asignada.") }
         } else {
@@ -138,7 +139,7 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                     onClick = {
                         val id = bodegaId ?: return@BotonAccion
                         procesando = true
-                        jefe.solicitarPedido(usuario, sid, id, formulario.lineas) { ok, msg ->
+                        jefe.solicitarPedido(usuario, sid, id, formulario.lineas) { ok, msg -> avisarOperacion(ok, msg);
                             procesando = false
                             mensaje = msg
                             if (ok) jefe.reiniciarReposicion()
@@ -166,7 +167,7 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                     BotonAccion("Cancelar pedido", outlined = true, enabled = !procesando,
                         onClick = {
                             procesando = true
-                            jefe.cancelarReposicion(usuario, sid, primero.id) { _, msg ->
+                            jefe.cancelarReposicion(usuario, sid, primero.id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                                 procesando = false
                                 mensaje = msg
                             }

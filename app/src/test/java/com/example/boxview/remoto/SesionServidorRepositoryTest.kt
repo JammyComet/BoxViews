@@ -7,6 +7,23 @@ import java.io.IOException
 
 class SesionServidorRepositoryTest {
     private class ApiFalsa : BoxViewApi {
+        override suspend fun restablecerEmpleado(token: String, datos: RestablecerEmpleadoAlta) { encabezado=token }
+        override suspend fun todasGerencia(token: String): List<SolicitudServidor> { encabezado=token; return emptyList() }
+        override suspend fun minimos(token: String, sid: Long): List<MinimoServidor> { encabezado=token; return emptyList() }
+        override suspend fun guardarMinimo(token: String, sid: Long, pid: Long, datos: MinimoAlta) { encabezado=token }
+        override suspend fun restaurarMinimo(token: String, sid: Long, pid: Long) { encabezado=token }
+        override suspend fun existencias(token: String, sid: Long): List<ExistenciaServidor> { encabezado=token; return emptyList() }
+        override suspend fun solicitudes(token: String, sid: Long): List<SolicitudServidor> { encabezado=token; return emptyList() }
+        override suspend fun pendientes(token: String): List<SolicitudServidor> { encabezado=token; return emptyList() }
+        override suspend fun crearSolicitud(token: String, datos: SolicitudAlta): SolicitudServidor = error("No utilizado")
+        override suspend fun cotizar(token: String, id: Long, datos: CotizacionAlta): SolicitudServidor = error("No utilizado")
+        override suspend fun decidir(token: String, id: Long, datos: DecisionAlta): SolicitudServidor = error("No utilizado")
+        override suspend fun programar(token: String, id: Long, datos: ProgramacionAlta): EntregaServidor = error("No utilizado")
+        override suspend fun llegada(token: String, id: Long, datos: LlegadaAlta): RecepcionServidor = error("No utilizado")
+        override suspend fun recepcion(token: String, id: Long): RecepcionServidor = error("No utilizado")
+        override suspend fun productosSolicitud(token: String, id: Long): List<ProductoSolicitudServidor> = emptyList()
+        override suspend fun vincular(token: String, id: Long, pid: Long, datos: QrAlta): ProductoSolicitudServidor = error("No utilizado")
+        override suspend fun confirmar(token: String, id: Long, datos: ConfirmacionAlta): RecepcionServidor = error("No utilizado")
         var login = 0
         var perfiles = 0
         var logout = 0

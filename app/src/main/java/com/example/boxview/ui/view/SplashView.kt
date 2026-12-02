@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Presentación inicial y animación de entrada.
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState

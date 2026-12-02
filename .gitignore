@@ -9,3 +9,5 @@ local.properties
 # No subir llaves de publicación al repositorio público
 *.jks
 *.keystore
+
+keystore.properties

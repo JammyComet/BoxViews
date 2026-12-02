@@ -1,12 +1,12 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Ingresos autorizados y lectura de cajas.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import com.example.boxview.modelo.Destinos
 import com.example.boxview.ui.components.*
 import com.example.boxview.viewmodel.OperadorViewModel
@@ -65,6 +65,18 @@ fun PantallaIngresosAutorizados(vm: OperadorViewModel, ir: (String) -> Unit) {
                 badge = if (registrada) "Reanudar" else if (nuevos > 0) "Nuevo producto" else "Pendiente",
                 warning = !registrada,
                 onClick = if (registrada) ({ abrir(caja.codigo) }) else null)
+        }
+    }
+}
+
+// Las cajas internas antiguas siguen disponibles como registro local, no como stock oficial.
+@Composable
+fun PantallaIngresosMixtos(vm: OperadorViewModel, ir: (String) -> Unit) {
+    var local by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        TextButton(onClick = { local = !local }) { Text(if (local) "Ver entregas de abastecimiento" else "Ver cajas internas locales") }
+        Box(Modifier.weight(1f)) {
+            if (local) PantallaIngresosAutorizados(vm, ir) else PantallaAbastecimientoServidor(vm, soloRecepcion = true)
         }
     }
 }

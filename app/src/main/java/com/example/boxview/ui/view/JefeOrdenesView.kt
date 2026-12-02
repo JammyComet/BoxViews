@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Preparación y revisión de órdenes.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,6 +17,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 // Muestra la pantalla de ordenes jefe.
 @Composable
 fun PantallaOrdenesJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val bodega = base.bodegaActiva ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -128,7 +128,7 @@ fun PantallaOrdenesJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
                 }
             BotonAccion("Asignar orden de salida", enabled = !procesando && validas, onClick = {
                 procesando = true
-                jefe.crearOrden(usuario, bodega, destino!!, operador!!, lineas) { ok, msg ->
+                jefe.crearOrden(usuario, bodega, destino!!, operador!!, lineas) { ok, msg -> avisarOperacion(ok, msg);
                     procesando = false; mensaje = msg
                     if (ok) { jefe.reiniciarOrden(); verNueva = false }
                 }
@@ -157,7 +157,7 @@ fun PantallaOrdenesJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
                 BotonAccion("Crear orden de despacho", enabled = !procesando && operadorSolicitud != null,
                     onClick = {
                         procesando = true
-                        jefe.atenderSolicitud(usuario, bodega, solicitud.id, operadorSolicitud!!) { _, msg ->
+                        jefe.atenderSolicitud(usuario, bodega, solicitud.id, operadorSolicitud!!) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                             mensaje = msg
                             procesando = false
                         }
@@ -197,14 +197,14 @@ fun PantallaOrdenesJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
                     BotonAccion("Devolver preparación", outlined = true,
                         enabled = !procesando && motivoDevolucion.trim().length >= 5, onClick = {
                         procesando = true
-                        jefe.devolverPreparacion(usuario, bodega.id, orden.id, motivoDevolucion) { ok, msg ->
+                        jefe.devolverPreparacion(usuario, bodega.id, orden.id, motivoDevolucion) { ok, msg -> avisarOperacion(ok, msg);
                             mensaje = msg; procesando = false
                             if (ok) motivoDevolucion = ""
                         }
                     })
                     BotonAccion("Revisar y autorizar despacho", enabled = !procesando, onClick = {
                         procesando = true
-                        jefe.revisarDespacho(usuario, bodega.id, orden.id) { _, msg ->
+                        jefe.revisarDespacho(usuario, bodega.id, orden.id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                             mensaje = msg
                             procesando = false
                         }
@@ -221,14 +221,13 @@ fun PantallaOrdenesJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
         confirmButton = { TextButton(enabled = !procesando, onClick = {
             val id = cancelarId ?: return@TextButton
             procesando = true
-            jefe.cancelarOrden(usuario, bodega.id, id) { _, m ->
+            jefe.cancelarOrden(usuario, bodega.id, id) { resultadoOk, m -> avisarOperacion(resultadoOk, m);
                 mensaje = m; procesando = false; cancelarId = null
             }
         }) { Text("Cancelar orden") } },
         dismissButton = { TextButton(onClick = { cancelarId = null }) { Text("Volver") } })
 }
 
-// Componente visual de detalles orden jefe.
 @Composable
 private fun DetallesOrdenJefe(jefe: JefeBodegaViewModel, cajaId: Long, productos: List<Producto>, posiciones: List<Posicion>) {
     // Datos observados por esta pantalla.

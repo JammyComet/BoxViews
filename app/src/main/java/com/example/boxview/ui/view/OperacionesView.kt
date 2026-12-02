@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Pantallas compartidas de operaciones.
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +17,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Componente visual de columna operador.
 @Composable
 fun ColumnaOperador(contenido: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -28,7 +26,6 @@ fun ColumnaOperador(contenido: @Composable ColumnScope.() -> Unit) {
 
 fun formatoFecha(valor: Long): String = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "CL")).format(Date(valor))
 
-// Componente visual de selector simple.
 @Composable
 fun SelectorSimple(etiqueta: String, opciones: List<Pair<Long, String>>, elegido: Long?, alElegir: (Long) -> Unit) {
     var expandido by remember { mutableStateOf(false) }
@@ -51,6 +48,7 @@ fun SelectorSimple(etiqueta: String, opciones: List<Pair<Long, String>>, elegido
 // Muestra la pantalla de traslado operador.
 @Composable
 fun PantallaTrasladoOperador(vm: OperadorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val productos by vm.productos.collectAsState(initial = emptyList())
     val posiciones by remember(vm.bodegaActiva?.id) { vm.posiciones() }.collectAsState(initial = emptyList())
@@ -95,7 +93,7 @@ fun PantallaTrasladoOperador(vm: OperadorViewModel) {
             BotonAccion("Guardar traslado", enabled = producto != null && origen != null && destino != null &&
                 cantidad.toIntOrNull()?.let { it > 0 && it <= libre } == true,
                 onClick = {
-                    vm.trasladar(producto!!, origen!!, destino!!, cantidad.toInt()) { ok, msg ->
+                    vm.trasladar(producto!!, origen!!, destino!!, cantidad.toInt()) { ok, msg -> avisarOperacion(ok, msg);
                         mensaje = msg
                         if (ok) { cantidad = ""; origen = null; destino = null }
                     }

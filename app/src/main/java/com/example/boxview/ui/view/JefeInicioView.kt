@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Panel principal del jefe de bodega.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -22,7 +21,8 @@ fun PantallaInicioJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel, ir: (
     val ordenes by remember(bodega) { jefe.ordenes(bodega) }.collectAsState(initial = emptyList())
     val periodos by remember(bodega) { jefe.inventariosGenerales(bodega) }.collectAsState(initial = emptyList())
     val incidencias by remember(bodega) { jefe.incidencias(bodega) }.collectAsState(initial = emptyList())
-    val existencias by remember(bodega) { base.existencias() }.collectAsState(initial = emptyList())
+    val sid = base.sucursalSesion ?: return
+    val consultaStock = recordarConsultaServidor(sid) { base.stockServidor(sid) }
     val pendientes by remember(bodega) { base.compromisosSalida() }.collectAsState(initial = emptyList())
     val unidadesPendientes = pendientes.sumOf { it.cantidadSolicitada }
     val productosPendientes = pendientes.count { it.cantidadSolicitada > 0 }
@@ -34,8 +34,10 @@ fun PantallaInicioJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel, ir: (
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TarjetaResumen("Inventarios activos", periodos.count { it.estado in listOf("ABIERTO", "PENDIENTE_REVISION") }.toString(), Modifier.weight(1f))
-            TarjetaResumen("Unidades en bodega", existencias.sumOf { it.cantidad }.toString(), Modifier.weight(1f))
+            TarjetaResumen("Unidades oficiales", consultaStock.datos?.existencias?.filter { it.tipoUbicacion == "BODEGA" && it.ubicacionId == bodega }?.sumOf { it.cantidad.toLong() }?.toString() ?: "—", Modifier.weight(1f))
         }
+        if (consultaStock.error.isNotBlank()) EstadoConsultaServidor(consultaStock)
+        Text("Órdenes internas, conteos y equipo aún usan datos locales.", style = MaterialTheme.typography.bodySmall)
         if (unidadesPendientes > 0) TarjetaPanel {
             Text("Despachos pendientes", fontWeight = FontWeight.Bold)
             Text("$unidadesPendientes unidades de $productosPendientes productos están incluidas en órdenes pendientes de despacho.")
@@ -49,7 +51,7 @@ fun PantallaInicioJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel, ir: (
             Icons.Default.FactCheck, onClick = { ir(Destinos.JefeInventarios.ruta) })
         FilaOpcion("Revisar incidencias", "Faltantes o sobrantes informados en recepción",
             Icons.Default.ReportProblem, onClick = { ir(Destinos.JefeIncidencias.ruta) })
-        FilaOpcion("Consultar existencias", "Unidades por producto y estante",
+        FilaOpcion("Consultar existencias", "Unidades confirmadas por producto",
             Icons.Default.Inventory2, onClick = { ir(Destinos.JefeStock.ruta) })
         FilaOpcion("Gestionar ubicaciones", "Crear secciones, estanterías y subestantes",
             Icons.Default.Warehouse, onClick = { ir(Destinos.JefeUbicaciones.ruta) })

@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Gestión de inventarios del jefe de bodega.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -17,6 +16,7 @@ import java.util.Locale
 // Muestra la pantalla de inventarios jefe.
 @Composable
 fun PantallaInventariosJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val bodega = base.bodegaActiva ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -91,7 +91,7 @@ fun PantallaInventariosJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) 
                 onClick = {
                     trabajando = true
                     val asignacion = posicionesIncluidas.associate { it.id to (reparto[it.id] ?: operadorDefecto ?: 0L) }
-                    jefe.abrirInventario(usuario, bodega.id, nombre, asignacion) { ok, msg ->
+                    jefe.abrirInventario(usuario, bodega.id, nombre, asignacion) { ok, msg -> avisarOperacion(ok, msg);
                         trabajando = false; mensaje = msg
                         if (ok) { reparto.clear(); zonasSeleccionadas.clear() }
                     }
@@ -138,7 +138,7 @@ fun PantallaInventariosJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) 
         confirmButton = { TextButton(enabled = !trabajando && motivoCancelacion.trim().length >= 5, onClick = {
             val id = cancelacionId ?: return@TextButton
             trabajando = true
-            jefe.cancelarInventarioGeneral(usuario, bodega.id, id, motivoCancelacion) { _, msg ->
+            jefe.cancelarInventarioGeneral(usuario, bodega.id, id, motivoCancelacion) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                 trabajando = false; mensaje = msg; cancelacionId = null
                 if (detalleId == id) detalleId = null
             }
@@ -156,19 +156,19 @@ fun PantallaInventariosJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) 
         confirmButton = { TextButton(enabled = !trabajando && (aplicarAjustes || motivoSinAjustes.trim().length >= 5), onClick = {
             val id = cierreId ?: return@TextButton
             trabajando = true
-            val terminar: (Boolean, String) -> Unit = { _, msg -> mensaje = msg; trabajando = false; cierreId = null }
+            val terminar: (Boolean, String) -> Unit = { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); mensaje = msg; trabajando = false; cierreId = null }
             if (aplicarAjustes) jefe.aprobarInventarioGeneral(usuario, bodega.id, id, terminar)
             else jefe.cerrarInventarioGeneral(usuario, bodega.id, id, motivoSinAjustes, terminar)
         }) { Text(if (aplicarAjustes) "Aplicar ajustes" else "Cerrar") } },
         dismissButton = { TextButton(enabled = !trabajando, onClick = { cierreId = null }) { Text("Volver") } })
 }
 
-// Componente visual de detalle inventario general jefe.
 @Composable
 private fun DetalleInventarioGeneralJefe(jefe: JefeBodegaViewModel, inventarioId: Long,
                                         productos: List<Producto>, posiciones: List<Posicion>,
                                         existencias: List<Existencia>, trabajadores: List<Usuario>,
                                         puedeRecontar: Boolean, jefeUsuario: Usuario, bodegaId: Long) {
+    val avisarOperacion = recordarAvisoOperacion()
     var mensajeReconteo by remember(inventarioId) { mutableStateOf("") }
     var procesandoReconteo by remember(inventarioId) { mutableStateOf(false) }
     var asignacionPendiente by remember(inventarioId) { mutableStateOf<Map<Long,Long>>(emptyMap()) }
@@ -185,7 +185,7 @@ private fun DetalleInventarioGeneralJefe(jefe: JefeBodegaViewModel, inventarioId
             BotonAccion("Asignar este estante", outlined = true,
                 enabled = elegido > 0L && !procesandoReconteo, onClick = {
                     procesandoReconteo = true
-                    jefe.asignarZonaInventario(jefeUsuario, bodegaId, inventarioId, zona.posicionId, elegido) { _, msg ->
+                    jefe.asignarZonaInventario(jefeUsuario, bodegaId, inventarioId, zona.posicionId, elegido) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                         procesandoReconteo = false; mensajeReconteo = msg
                     }
                 })
@@ -208,14 +208,13 @@ private fun DetalleInventarioGeneralJefe(jefe: JefeBodegaViewModel, inventarioId
         if (puedeRecontar && tarea.estado == "ENTREGADO") BotonAccion("Solicitar recuento a este operador",
             outlined = true, enabled = !procesandoReconteo, onClick = {
                 procesandoReconteo = true
-                jefe.solicitarReconteo(jefeUsuario, bodegaId, inventarioId, tarea.id) { _, msg ->
+                jefe.solicitarReconteo(jefeUsuario, bodegaId, inventarioId, tarea.id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                     mensajeReconteo = msg; procesandoReconteo = false
                 }
             })
     }
 }
 
-// Componente visual de detalle inventario jefe.
 @Composable
 private fun DetalleInventarioJefe(jefe: JefeBodegaViewModel, periodoId: Long,
                                  productos: List<Producto>, posiciones: List<Posicion>, existencias: List<Existencia>) {

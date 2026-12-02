@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.boxview.R
 
-// Componente visual de encabezado box.
 @Composable
 fun EncabezadoBoxView(
     titulo: String = "BoxView",

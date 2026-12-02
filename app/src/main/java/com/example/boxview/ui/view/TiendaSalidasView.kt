@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Registro de salidas de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RemoveShoppingCart
@@ -15,6 +14,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // Muestra la pantalla de salidas tienda.
 @Composable
 fun PantallaSalidasTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     // Datos observados por esta pantalla.
     val productos by base.productos.collectAsState(initial = emptyList())
@@ -67,7 +67,7 @@ fun PantallaSalidasTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewM
                     (!bloqueandoEstantes || posiciones.any { it.id == posicionId && it.tipo == "RECEPCION" }) &&
                     opciones.any { it.first == posicionId } && unidades in 1..disponible && motivo.trim().length >= 5, onClick = {
                     ocupado = true
-                    tienda.registrarSalidaTienda(base.sesion, productoId!!, posicionId!!, unidades, tipo, motivo) { ok, msg ->
+                    tienda.registrarSalidaTienda(base.sesion, productoId!!, posicionId!!, unidades, tipo, motivo) { ok, msg -> avisarOperacion(ok, msg);
                         ocupado = false; mensaje = msg
                         if (ok) { cantidad = ""; motivo = "" }
                     }

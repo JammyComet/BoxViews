@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Panel, stock y perfil del operador.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.Image
@@ -25,7 +24,8 @@ import com.example.boxview.viewmodel.OperadorViewModel
 @Composable
 fun PantallaInicioOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
     // Datos observados por esta pantalla.
-    val existencias by remember(vm.bodegaActiva?.id) { vm.existencias() }.collectAsState(initial = emptyList())
+    val sid = vm.sucursalSesion ?: return
+    val consultaStock = recordarConsultaServidor(sid) { vm.stockServidor(sid) }
     val periodo by remember(vm.bodegaActiva?.id, vm.sesion?.id) { vm.periodoInventario() }.collectAsState(initial = null)
     val envios by remember(vm.bodegaActiva?.id, vm.sesion?.id) { vm.ordenesSalida() }.collectAsState(initial = emptyList())
     val cajasIngreso by remember(vm.bodegaActiva?.id) { vm.cajasIngreso() }.collectAsState(initial = emptyList())
@@ -42,11 +42,13 @@ fun PantallaInicioOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            TarjetaResumen("Unidades", existencias.sumOf { it.cantidad }.toString(), Modifier.weight(1f), Icons.Default.Inventory2)
+            TarjetaResumen("Unidades oficiales", consultaStock.datos?.existencias?.filter { it.tipoUbicacion == "BODEGA" && it.ubicacionId == vm.bodegaActiva?.id }?.sumOf { it.cantidad.toLong() }?.toString() ?: "—", Modifier.weight(1f), Icons.Default.Inventory2)
             TarjetaResumen("Inventario", if (periodo?.estado == "ABIERTO") "Activo" else "—", Modifier.weight(1f), Icons.Default.FactCheck)
         }
+        if (consultaStock.error.isNotBlank()) EstadoConsultaServidor(consultaStock)
+        Text("Traslados internos, salidas y conteos aún usan registros locales.", style = MaterialTheme.typography.bodySmall)
         TituloSeccion("ACCESOS RÁPIDOS", "¿Qué necesitas hacer?")
-        FilaOpcion("Ver existencias", "Buscar ropa y localizar pasillos y estantes", Icons.Default.Inventory2,
+        FilaOpcion("Ver existencias", "Consultar existencias confirmadas", Icons.Default.Inventory2,
             onClick = { ir(Destinos.Stock.ruta) })
         FilaOpcion("Mover entre estantes", "Traslado interno dentro de la bodega", Icons.Default.SwapHoriz,
             onClick = { ir(Destinos.Movimientos.ruta) })

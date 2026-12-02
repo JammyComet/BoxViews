@@ -9,7 +9,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.Path
 import retrofit2.http.Query
 
-/** Contratos compatibles con boxview-backend, etapa 8. */
+/** Contratos REST de BoxView. */
 data class LoginServidorRequest(val correo: String, val contrasena: String)
 
 data class SesionServidorResponse(
@@ -42,7 +42,45 @@ data class EstadoEmpleadoServidorRequest(val correo: String, val activo: Boolean
 data class AltaEmpleadoServidorRequest(val correo: String, val contrasena: String, val rol: String)
 data class CambiarClaveServidorRequest(val actual: String, val nueva: String)
 
+data class RestablecerEmpleadoAlta(val correo: String,val nueva: String)
 interface BoxViewApi {
+    @PUT("api/auth/empleados/restablecer")
+    suspend fun restablecerEmpleado(@Header("Authorization") token: String,@Body datos: RestablecerEmpleadoAlta)
+
+    @GET("api/sucursales/{sid}/minimos")
+    suspend fun minimos(@Header("Authorization") token: String, @Path("sid") sid: Long): List<MinimoServidor>
+    @PUT("api/sucursales/{sid}/minimos/{pid}")
+    suspend fun guardarMinimo(@Header("Authorization") token: String, @Path("sid") sid: Long, @Path("pid") pid: Long, @Body datos: MinimoAlta)
+    @DELETE("api/sucursales/{sid}/minimos/{pid}")
+    suspend fun restaurarMinimo(@Header("Authorization") token: String, @Path("sid") sid: Long, @Path("pid") pid: Long)
+
+    @GET("api/sucursales/{id}/existencias")
+    suspend fun existencias(@Header("Authorization") token: String, @Path("id") sid: Long): List<ExistenciaServidor>
+    @GET("api/solicitudes")
+    suspend fun solicitudes(@Header("Authorization") token: String, @Query("sucursalId") sid: Long): List<SolicitudServidor>
+    @GET("api/solicitudes/gerencia/todas")
+    suspend fun todasGerencia(@Header("Authorization") token: String): List<SolicitudServidor>
+    @GET("api/solicitudes/gerencia/pendientes")
+    suspend fun pendientes(@Header("Authorization") token: String): List<SolicitudServidor>
+    @POST("api/solicitudes")
+    suspend fun crearSolicitud(@Header("Authorization") token: String, @Body datos: SolicitudAlta): SolicitudServidor
+    @PUT("api/solicitudes/{id}/cotizacion")
+    suspend fun cotizar(@Header("Authorization") token: String, @Path("id") id: Long, @Body datos: CotizacionAlta): SolicitudServidor
+    @PUT("api/solicitudes/{id}/decision")
+    suspend fun decidir(@Header("Authorization") token: String, @Path("id") id: Long, @Body datos: DecisionAlta): SolicitudServidor
+    @PUT("api/solicitudes/{id}/programacion")
+    suspend fun programar(@Header("Authorization") token: String, @Path("id") id: Long, @Body datos: ProgramacionAlta): EntregaServidor
+    @POST("api/solicitudes/{id}/llegada")
+    suspend fun llegada(@Header("Authorization") token: String, @Path("id") id: Long, @Body datos: LlegadaAlta): RecepcionServidor
+    @GET("api/solicitudes/{id}/recepcion")
+    suspend fun recepcion(@Header("Authorization") token: String, @Path("id") id: Long): RecepcionServidor
+    @GET("api/solicitudes/{id}/productos")
+    suspend fun productosSolicitud(@Header("Authorization") token: String, @Path("id") id: Long): List<ProductoSolicitudServidor>
+    @PUT("api/solicitudes/{id}/productos/{pid}/qr")
+    suspend fun vincular(@Header("Authorization") token: String, @Path("id") id: Long, @Path("pid") pid: Long, @Body datos: QrAlta): ProductoSolicitudServidor
+    @POST("api/solicitudes/{id}/recepcion")
+    suspend fun confirmar(@Header("Authorization") token: String, @Path("id") id: Long, @Body datos: ConfirmacionAlta): RecepcionServidor
+
     @GET("api/estado")
     suspend fun estado(): EstadoServidorResponse
 

@@ -1,9 +1,7 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Personal a cargo del jefe de tienda.
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import com.example.boxview.ui.components.*
 import com.example.boxview.viewmodel.JefeTiendaViewModel
@@ -14,6 +12,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 @Composable
 fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel,
                              jefe: JefeTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -25,7 +24,6 @@ fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVi
     var procesando by remember(sid) { mutableStateOf(false) }
     var procesandoCreacion by remember(sid) { mutableStateOf(false) }
     var retirarId by remember(sid) { mutableStateOf<Long?>(null) }
-    var mostrandoExito by remember(sid) { mutableStateOf(false) }
     var formVersion by remember(sid) { mutableStateOf(0) }
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Equipo de tienda", "Trabajadores de ${tienda.tiendaActiva?.nombre.orEmpty()}")
@@ -39,18 +37,17 @@ fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVi
                 CampoFormulario("RUT con dígito verificador", formulario.rut, { jefe.cambiarRut(it); mensaje = "" })
                 CampoFormulario("Contraseña inicial (mínimo 8 caracteres)", formulario.clave,
                     { jefe.cambiarClave(it); mensaje = "" }, esContrasena = true)
-                BotonAccion("Crear y asignar trabajador", enabled = !procesando && !procesandoCreacion && formulario.nombre.trim().length >= 3 &&
+                BotonAccion("Crear y asignar trabajador", cargando = procesandoCreacion, enabled = !procesando && !procesandoCreacion && formulario.nombre.trim().length >= 3 &&
                     correoBienFormado(formulario.correo) && com.example.boxview.viewmodel.rutValido(formulario.rut) && formulario.clave.length >= 8,
                     onClick = {
                         procesando = true
                         procesandoCreacion = true
                         jefe.crearTrabajador(usuario, sid, formulario.nombre, formulario.correo,
-                            formulario.rut, formulario.clave) { ok, msg ->
-                            procesando = false; procesandoCreacion = false; mensaje = msg
+                            formulario.rut, formulario.clave) { ok, msg -> avisarOperacion(ok, msg);
+                            procesando = false; procesandoCreacion = false; mensaje = if (ok) "" else msg
                             if (ok) {
                                 jefe.reiniciarTrabajador()
                                 formVersion += 1
-                                mostrandoExito = true
                             }
                         }
                     })
@@ -63,7 +60,7 @@ fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVi
             BotonAccion("Asignar a esta tienda", enabled = !procesando && nuevoId != null,
                 outlined = true, onClick = {
                     procesando = true
-                    jefe.asignarTrabajador(usuario, sid, nuevoId!!) { ok, msg ->
+                    jefe.asignarTrabajador(usuario, sid, nuevoId!!) { ok, msg -> avisarOperacion(ok, msg);
                         procesando = false; mensaje = msg
                         if (ok) nuevoId = null
                     }
@@ -82,21 +79,13 @@ fun PantallaEquipoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVi
         }
     }
 
-    LaunchedEffect(mostrandoExito) {
-        if (mostrandoExito) {
-            delay(1800)
-            mostrandoExito = false
-        }
-    }
-    DialogoEstadoCreacionUsuario(visible = procesandoCreacion || mostrandoExito, creando = procesandoCreacion,
-        mensajeExito = "Trabajador creado con éxito")
 
     if (retirarId != null) AlertDialog(onDismissRequest = { retirarId = null },        title = { Text("¿Retirar acceso?") },
         text = { Text("La cuenta seguirá activa, pero no podrá entrar a esta tienda.") },
         confirmButton = { TextButton(enabled = !procesando, onClick = {
             val id = retirarId ?: return@TextButton
             procesando = true
-            jefe.quitarTrabajador(usuario, sid, id) { _, msg ->
+            jefe.quitarTrabajador(usuario, sid, id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                 procesando = false; retirarId = null; mensaje = msg
             }
         }) { Text("Retirar permiso") } },

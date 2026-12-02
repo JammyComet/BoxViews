@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 // Menú y barra inferior comunes para todos los perfiles.
-// Componente visual de menu rol.
+
 @Composable
 fun MenuRol(
     titulo: String,
@@ -30,6 +30,8 @@ fun MenuRol(
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val avisos = remember(ruta) { SnackbarHostState() }
+    val emitirAviso = recordarEmisorAvisos(avisos)
 
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
@@ -70,6 +72,7 @@ fun MenuRol(
         }
     }) {
         Scaffold(
+            snackbarHost = { AvisosOperacionHost(avisos) },
             topBar = { EncabezadoBoxView(compacto = true, onMenu = { scope.launch { drawer.open() } }) },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -81,12 +84,14 @@ fun MenuRol(
                     }
                 }
             }
-        ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) { contenido() } }
+        ) { padding -> Box(Modifier.fillMaxSize().padding(padding)) {
+            CompositionLocalProvider(LocalAvisosOperacion provides emitirAviso) { contenido() }
+        } }
     }
 }
 
 // El permiso viene de Room: -1 cargando, 0 denegado y 1 autorizado.
-// Componente visual de permiso rol.
+
 @Composable
 fun PermisoRol(acceso: Int, cerrar: () -> Unit): Boolean {
     LaunchedEffect(acceso) { if (acceso == 0) cerrar() }

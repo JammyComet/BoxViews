@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Solicitudes y pedidos a proveedores externos.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -29,7 +28,7 @@ private fun nombreEstadoExterno(estado: String) = when (estado) {
 }
 
 // lineas y estado del pedido
-// Componente visual de detalles externos.
+
 @Composable
 private fun DetallesExternos(pedido: SolicitudExterna, vm: AbastecimientoExternoViewModel, productos: List<Producto>, destino: String) {
     // Datos observados por esta pantalla.
@@ -70,7 +69,7 @@ private fun DetallesExternos(pedido: SolicitudExterna, vm: AbastecimientoExterno
 }
 
 // Solo se utiliza desde las pantallas de Administración y Gerencia, nunca en Bodega.
-// Componente visual de cotizacion visible.
+
 @Composable
 private fun CotizacionVisible(pedido: SolicitudExterna, vm: AbastecimientoExternoViewModel) {
     // Datos observados por esta pantalla.
@@ -96,6 +95,7 @@ private data class LineaFormularioExterno(val clave: Int, val producto: Long? = 
 // Muestra la pantalla de solicitudes externas jefe.
 @Composable
 fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoExternoViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val bodega = base.bodegaActiva ?: return
     val user = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -147,7 +147,7 @@ fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoE
                 filas.isNotEmpty() && lista.size == filas.size && lista.distinctBy { it.productoId }.size == lista.size,
                 onClick = {
                     procesando = true
-                    vm.solicitar(user, bodega, motivo, lista) { ok, msg ->
+                    vm.solicitar(user, bodega, motivo, lista) { ok, msg -> avisarOperacion(ok, msg);
                         procesando = false; mensaje = msg
                         if (ok) { motivo = ""; filas = listOf(LineaFormularioExterno(0)); secuencia = 1 }
                     }
@@ -178,7 +178,7 @@ fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoE
                 BotonAccion("Vincular QR leído", enabled = !procesando && qrNuevo.trim().length in 3..160,
                     onClick = {
                         procesando = true
-                        vm.vincularQrNuevoEnEntrega(user, bodega, elegido.id, qrNuevo) { ok, msg ->
+                        vm.vincularQrNuevoEnEntrega(user, bodega, elegido.id, qrNuevo) { ok, msg -> avisarOperacion(ok, msg);
                             procesando = false; mensaje = msg
                             if (ok) { nuevoSeleccionado = null; qrNuevo = "" }
                         }
@@ -197,6 +197,7 @@ fun PantallaSolicitudesExternasJefe(base: OperadorViewModel, vm: AbastecimientoE
 @Composable
 fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorViewModel,
                                vm: AbastecimientoExternoViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val user = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     // Datos observados por esta pantalla.
@@ -241,7 +242,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                 onClick = {
                     procesando = true
                     vm.editarProductoPendienteAdmin(user, sid, solicitudId, producto.id,
-                        nombreEdicion, categoriaEdicion, minimoEdicion.toInt()) { ok, msg ->
+                        nombreEdicion, categoriaEdicion, minimoEdicion.toInt()) { ok, msg -> avisarOperacion(ok, msg);
                             procesando = false; mensaje = msg
                             if (ok) fichaPendienteEditar = null
                         }
@@ -312,7 +313,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                         if (esProductoNuevo) null else productoExistente,
                         if (esProductoNuevo) AbastecimientoExternoViewModel.NuevoProductoSolicitado(
                             nombreNuevo, categoriaNueva, minimoNuevo.toInt()) else null,
-                        cantidadNueva.toInt(), motivoNueva, proveedorNueva, precioUnitarioNuevo.toLong()) { ok, msg ->
+                        cantidadNueva.toInt(), motivoNueva, proveedorNueva, precioUnitarioNuevo.toLong()) { ok, msg -> avisarOperacion(ok, msg);
                             procesando = false; mensaje = msg
                             if (ok) {
                                 nombreNuevo = ""; categoriaNueva = ""; minimoNuevo = "5"
@@ -367,7 +368,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                             costos.size == lineasCotizar.size && costos.values.all { it in 1..1_000_000_000L }, onClick = {
                             procesando = true
                             vm.enviar(user, sid, pedido.id, observacion[pedido.id] ?: "",
-                                proveedorCotizado[pedido.id] ?: "", costos) { _, msg ->
+                                proveedorCotizado[pedido.id] ?: "", costos) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                                 procesando = false; mensaje = msg
                             }
                         })
@@ -382,7 +383,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
                             onClick = {
                                 procesando = true
                                 vm.programar(user, sid, pedido.id, operadoresElegidos.getValue(pedido.id)!!,
-                                    proveedor[pedido.id] ?: "") { _, msg -> procesando = false; mensaje = msg }
+                                    proveedor[pedido.id] ?: "") { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); procesando = false; mensaje = msg }
                             })
                     }
                 }
@@ -394,6 +395,7 @@ fun PantallaAbastecimientoAdmin(base: OperadorViewModel, admin: AdministradorVie
 // Muestra la pantalla de solicitudes gerencia.
 @Composable
 fun PantallaSolicitudesGerencia(base: OperadorViewModel, vm: AbastecimientoExternoViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val user = base.sesion ?: return
     // Datos observados por esta pantalla.
     val pedidos by remember { vm.solicitudesGerencia() }.collectAsState(initial = emptyList())
@@ -421,14 +423,14 @@ fun PantallaSolicitudesGerencia(base: OperadorViewModel, vm: AbastecimientoExter
                     })
                     BotonAccion("Aprobar solicitud", enabled = !procesando, onClick = {
                         procesando = true
-                        vm.decidir(user, pedido.id, true, motivos[pedido.id] ?: "") { _, msg ->
+                        vm.decidir(user, pedido.id, true, motivos[pedido.id] ?: "") { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                             procesando = false; mensajes = msg
                         }
                     })
                     BotonAccion("Rechazar solicitud", outlined = true,
                         enabled = !procesando && (motivos[pedido.id]?.trim()?.length ?: 0) >= 5, onClick = {
                             procesando = true
-                            vm.decidir(user, pedido.id, false, motivos[pedido.id] ?: "") { _, msg ->
+                            vm.decidir(user, pedido.id, false, motivos[pedido.id] ?: "") { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                                 procesando = false; mensajes = msg
                             }
                         })

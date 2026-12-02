@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Incidencias de bodega.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -14,6 +13,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 // Muestra la pantalla de incidencias jefe.
 @Composable
 fun PantallaIncidenciasJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val bodega = base.bodegaActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -46,7 +46,7 @@ fun PantallaIncidenciasJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) 
                     BotonAccion("Registrar revisión de incidencia", enabled = trabajando == null &&
                         (observaciones[i.id]?.trim()?.length ?: 0) >= 5, onClick = {
                         trabajando = i.id
-                        jefe.resolverIncidencia(usuario, bodega, i.id, observaciones[i.id].orEmpty()) { _, msg ->
+                        jefe.resolverIncidencia(usuario, bodega, i.id, observaciones[i.id].orEmpty()) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                             mensaje = msg; trabajando = null
                         }
                     })

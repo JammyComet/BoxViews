@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Recepción y comprobación de cajas en tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -69,6 +68,7 @@ fun PantallaRecepcionesTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaV
 @Composable
 fun PantallaDetalleRecepcionTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel,
                                   alTerminar: () -> Unit) {
+    val avisarOperacion = recordarAvisoOperacion()
     val id = tiendaVm.cajaActivaId
     // Datos observados por esta pantalla.
     val caja by remember(id) { tiendaVm.observarCaja() }.collectAsState(initial = null)
@@ -215,7 +215,7 @@ fun PantallaDetalleRecepcionTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTi
                 }
                 tiendaVm.confirmarRecepcion(vm.sesion,
                     detalles.associate { it.id to cantidades.getValue(it.id).toInt() },
-                    ubicaciones, observacion) { ok, msg ->
+                    ubicaciones, observacion) { ok, msg -> avisarOperacion(ok, msg);
                     ocupado = false
                     mostrarDialogo = false
                     if (ok) alTerminar() else mensaje = msg

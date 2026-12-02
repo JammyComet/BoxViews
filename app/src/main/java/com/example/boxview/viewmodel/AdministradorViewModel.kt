@@ -11,7 +11,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +18,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
+class AdministradorViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
     private val operacionesTienda = db.operacionesTiendaDao()
     private val preciosVenta = db.preciosVentaDao()
@@ -51,7 +53,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
         nombre: String, categoria: String, minimo: Int,
         respuesta: (Boolean, String) -> Unit
     ) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             val anterior = dao.productoPorId(productoId) ?: error("Producto no encontrado")
             require(!anterior.pendienteCatalogo &&
@@ -80,7 +82,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 // Operacion agrupada en Room.
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.administradorAutorizado(admin.id, sid) == 1) { "No administras esta sucursal" }
                     val producto = dao.productoPorId(productoId) ?: error("Producto inexistente")
                     require(!producto.pendienteCatalogo &&
@@ -129,7 +131,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun crearBodega(admin: Usuario, sid: Long, nombre: String, respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             val limpio = nombre.trim()
             require(limpio.length in 3..60) { "Nombre de 3 a 60 caracteres" }
@@ -147,7 +149,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
     }, respuesta)
 
     fun renombrarBodega(admin: Usuario, sid: Long, bid: Long, nombre: String, respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             val bodega = dao.bodegaAdministradaPorId(bid) ?: error("Bodega no encontrada")
             require(bodega.sucursalId == sid) { "La bodega no pertenece a esta sucursal" }
@@ -162,7 +164,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cambiarEstadoBodega(admin: Usuario, sid: Long, bid: Long, activar: Boolean,
                             respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             val b = dao.bodegaAdministradaPorId(bid) ?: error("Bodega no encontrada")
             require(b.sucursalId == sid) { "Bodega fuera de la sucursal" }
@@ -183,7 +185,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
     }, respuesta)
 
     fun elegirPrincipal(admin: Usuario, sid: Long, bid: Long, respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             require(dao.abasteceSucursal(bid, sid) == 1) { "Seleccione una bodega activa de la sucursal" }
             dao.crearConfiguracionSucursal(ConfiguracionSucursal(sid))
@@ -220,9 +222,9 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
             require(dao.usuarioPorCorreo(mail) == null) { "El correo ya está registrado localmente" }
             require(dao.existeRut(rutLimpio) == 0) { "El RUT ya está registrado" }
         }
-        db.withTransaction { comprobarAlta() }
+        transacciones.ejecutar { comprobarAlta() }
         base.registrarEmpleadoServidor(sid, mail, clave, rol)
-        try { db.withTransaction {
+        try { transacciones.ejecutar {
             comprobarAlta()
             val uid = dao.siguienteIdUsuario()
             dao.guardarUsuario(Usuario(uid, nombreLimpio, mail, hash,
@@ -239,7 +241,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editarEmpleado(admin: Usuario, sid: Long, uid: Long, nombre: String, correo: String,
                        respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             require(dao.sucursalResponsableEmpleado(uid, sid) == 1) { "La edición de esta cuenta corresponde a su sucursal responsable" }
             val limpio = nombre.trim()
@@ -294,9 +296,9 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        val correo = db.withTransaction { comprobarCambio(); dao.usuarioPorId(uid)?.correo ?: error("Cuenta inexistente") }
+        val correo = transacciones.ejecutar { comprobarCambio(); dao.usuarioPorId(uid)?.correo ?: error("Cuenta inexistente") }
         base.estadoEmpleadoServidor(sid, correo, activo)
-        try { db.withTransaction {
+        try { transacciones.ejecutar {
             comprobarCambio()
             require(dao.activarEmpleado(uid, activo) == 1) { "No se pudo actualizar" }
             evento(admin, sid, if (activo) "USUARIO_ACTIVADO" else "USUARIO_DESACTIVADO", "Usuario $uid")
@@ -309,7 +311,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun asignarOperadorBodega(admin: Usuario, sid: Long, uid: Long, bid: Long, quitar: Boolean,
                               respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             require(dao.operadorDeSucursal(uid, sid) == 1) { "El operador no está asignado a esta sucursal" }
             require(dao.usuarioPorId(uid)?.rol == "OPERADOR_BODEGA") { "Solo los operadores pueden trabajar en varias bodegas" }
@@ -330,7 +332,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reasignarJefeBodega(admin: Usuario, sid: Long, uid: Long, nuevaBodega: Long,
                              respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             require(dao.empleadoExclusivoSucursal(uid, sid) == 1) { "La cuenta no pertenece exclusivamente a esta sucursal" }
             val jefe = dao.usuarioPorId(uid) ?: error("Usuario no encontrado")
@@ -353,7 +355,7 @@ class AdministradorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun guardarMinimo(admin: Usuario, sid: Long, pid: Long, valor: Int?,
                       respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobar(admin, sid)
             require(dao.productoPorId(pid) != null) { "Producto inexistente" }
             require(valor == null || valor in 0..100000) { "Ingrese un mínimo entre 0 y 100000" }

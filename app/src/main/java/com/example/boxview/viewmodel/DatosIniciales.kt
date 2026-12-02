@@ -182,7 +182,7 @@ private suspend fun crearDespachosEnTransitoIniciales(dao: InventarioDao) {
         "jefe.providencia@boxview.cl", "bodega.providencia@boxview.cl", 5L, "Camisas", 3)
 }
 
-// Adaptación no destructiva para quien ya había instalado la versión anterior:
+// Migración no destructiva de datos existentes:
 // 1) Solo identifica el escenario original por códigos y destinos.
 // 2) Nunca cambia cajas ya recibidas ni crea ventas ficticias nuevas.
 // 3) Agrega el despacho de Providencia únicamente si conserva las cajas de prueba.
@@ -426,7 +426,7 @@ suspend fun cargarDatosIniciales(dao: InventarioDao, preciosDao: PreciosVentaDao
         asegurarGerencia(dao, calcularHash)
         asegurarAbastecimiento(dao)
         dao.limpiarBodegasExtraJefes()
-        // Una v28 anterior pudo haber recuperado SOLO las cuentas tras fallar el sembrado.
+        // Una carga incompleta puede conservar únicamente las cuentas.
         // Se reintenta el catálogo únicamente si la base es una instalación demo vacía;
         // nunca se añaden ventas ni compras de muestra a una base con operaciones reales.
         if (entornoDemoSoloAcceso(dao, externo, operaciones)) {

@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Inicio de sesión y selección de bodega.
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +27,8 @@ fun PantallaLoginOperador(vm: OperadorViewModel, continuar: () -> Unit) {
     var enviando by remember { mutableStateOf(false) }
     var accesoCorrecto by remember { mutableStateOf(false) }
     val teclado = LocalSoftwareKeyboardController.current
+    var ayudaClave by remember { mutableStateOf(false) }
+    if (ayudaClave) AlertDialog(onDismissRequest = { ayudaClave = false }, title = { Text("Recuperar acceso") }, text = { Text("Contacta al administrador de tu sucursal. Tras verificar tu identidad, podrá restablecer tu contraseña desde Personal. Para cuentas de administración o gerencia, contacta al responsable del sistema.") }, confirmButton = { TextButton(onClick = { ayudaClave = false }) { Text("Entendido") } })
 
     if (accesoCorrecto) {
         AnimacionLoginMascota(alTerminar = continuar)
@@ -54,7 +55,7 @@ fun PantallaLoginOperador(vm: OperadorViewModel, continuar: () -> Unit) {
             if (correo.isNotBlank() && !correoBienFormado(correo))
                 Text("Revisa el formato del correo para iniciar sesión", color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
-            BotonAccion("Ingresar", enabled = vm.preparado && vm.errorInicio.isBlank() && !enviando && correoBienFormado(correo) && clave.isNotBlank(),
+            BotonAccion("Ingresar", cargando = enviando, enabled = vm.preparado && vm.errorInicio.isBlank() && !enviando && correoBienFormado(correo) && clave.isNotBlank(),
                 onClick = {
                     enviando = true
                     teclado?.hide()
@@ -66,6 +67,7 @@ fun PantallaLoginOperador(vm: OperadorViewModel, continuar: () -> Unit) {
                         }
                     }
                 })
+            TextButton(enabled = !enviando, onClick = { ayudaClave = true }) { Text("¿Olvidaste tu contraseña?") }
         }
     }
 }

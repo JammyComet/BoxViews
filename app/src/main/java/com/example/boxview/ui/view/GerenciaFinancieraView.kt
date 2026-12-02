@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Panel y reportes financieros de gerencia.
 import com.example.boxview.mensajeErrorUsuario
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,34 +26,31 @@ private fun dineroClp(valor: Long) = "$" + NumberFormat.getIntegerInstance(Local
 fun PantallaInicioFinancieroGerencia(base: OperadorViewModel, vm: AbastecimientoExternoViewModel, ir: (String) -> Unit) {
     val uid = base.sesion?.id ?: return
     // Datos observados por esta pantalla.
-    val resumen by remember(uid) { vm.resumenFinanciero(uid) }.collectAsState(initial = emptyList())
+    val consulta = recordarConsultaServidor(uid) { base.solicitudesServidor(null) }
     val ventas by remember(uid) { vm.resumenVentas(uid) }.collectAsState(initial = emptyList())
-    val compras by remember { vm.solicitudesGerencia() }.collectAsState(initial = emptyList())
     ColumnaOperador {
-        TituloSeccion("GERENCIA", "Resumen financiero", "Compras y ventas por sucursal")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TarjetaResumen("Aprobado", dineroClp(resumen.sumOf { it.totalAprobado }), Modifier.weight(1f))
-            TarjetaResumen("Recibido", dineroClp(resumen.sumOf { it.totalRecibido }), Modifier.weight(1f))
+        TituloSeccion("GERENCIA", "Resumen financiero", "Compras de todas las sucursales")
+        EstadoConsultaServidor(consulta)
+        consulta.datos?.let { compras ->
+            fun total(estados: Set<String>) = compras.filter { it.estado in estados }.sumOf { s -> s.lineas.sumOf { it.cantidad.toLong() * (it.precioUnitarioCotizado ?: 0L) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TarjetaResumen("Compras autorizadas", dineroClp(total(setOf("APROBADA", "ENTREGA_PROGRAMADA", "RECIBIDA", "CON_DIFERENCIA"))), Modifier.weight(1f))
+                TarjetaResumen("Por aprobar", dineroClp(total(setOf("EN_GERENCIA"))), Modifier.weight(1f))
+            }
+            TarjetaPanel {
+                Text("Solicitudes por revisar: ${compras.count { it.estado == "EN_GERENCIA" }}")
+                Text("Entregas programadas: ${compras.count { it.estado == "ENTREGA_PROGRAMADA" }}")
+                Text("Recepciones finalizadas: ${compras.count { it.estado in setOf("RECIBIDA", "CON_DIFERENCIA") }}")
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TarjetaResumen("Por aprobar", dineroClp(resumen.sumOf { it.totalPendiente }), Modifier.weight(1f))
-            TarjetaResumen("Solicitudes", compras.count { it.estado == "EN_GERENCIA" }.toString(), Modifier.weight(1f))
-        }
+        TarjetaIndicadorExterno(base)
         TarjetaPanel {
-            Text("Ingresos por ventas registradas: ${dineroClp(ventas.sumOf { it.ingresoVentaClp })}", fontWeight = FontWeight.Bold)
-            Text("${ventas.sumOf { it.ventasValoradas }} ventas con precio · ${ventas.sumOf { it.unidadesVendidas }} unidades")
-            if (ventas.any { it.ventasAnterioresSinValor > 0 }) Text("Ventas sin importe registrado: ${ventas.sumOf { it.ventasAnterioresSinValor }}.",
-                color = MaterialTheme.colorScheme.error)
+            Text("Ventas registradas localmente", fontWeight = FontWeight.Bold)
+            Text(dineroClp(ventas.sumOf { it.ingresoVentaClp }))
+            Text("El histórico local no se suma a las compras del servidor.", style = MaterialTheme.typography.bodySmall)
         }
-        if (resumen.any { it.solicitudesSinCotizacion > 0 }) Text("Solicitudes sin cotización: ${resumen.sumOf { it.solicitudesSinCotizacion }}.",
-            color = MaterialTheme.colorScheme.error)
         BotonAccion("Revisar solicitudes", onClick = { ir(Destinos.GerenciaSolicitudes.ruta) })
-        BotonAccion("Informes financieros", outlined = true, onClick = { ir(Destinos.GerenciaReportes.ruta) })
-        resumen.forEach { sede -> TarjetaPanel {
-            Text(sede.sucursal, fontWeight = FontWeight.Bold)
-            Text("Aprobado ${dineroClp(sede.totalAprobado)} · Recibido ${dineroClp(sede.totalRecibido)}")
-            Text("Pendiente de decisión ${dineroClp(sede.totalPendiente)}", style = MaterialTheme.typography.bodySmall)
-        } }
+        BotonAccion("Informes financieros históricos (locales)", outlined = true, onClick = { ir(Destinos.GerenciaReportes.ruta) })
     }
 }
 
@@ -143,7 +139,7 @@ fun PantallaFinanzasGerencia(base: OperadorViewModel, vm: AbastecimientoExternoV
         }
     }
     ColumnaOperador {
-        TituloSeccion("GERENCIA", "Informes financieros", "Ingresos por ventas y compras cotizadas")
+        TituloSeccion("GERENCIA", "Informes financieros históricos", "Registros locales de ventas y compras anteriores")
         SelectorSimple("Sucursal", listOf(0L to "Todas") + resumen.map { it.sucursalId to it.sucursal },
             filtro ?: 0L) { filtro = it.takeUnless { id -> id == 0L } }
         val seleccion = resumen.filter { filtro == null || filtro == it.sucursalId }

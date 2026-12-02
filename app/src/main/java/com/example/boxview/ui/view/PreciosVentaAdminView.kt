@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Precios de venta de la sucursal.
 import androidx.compose.runtime.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
@@ -17,6 +16,7 @@ private fun precioClpAdmin(v: Long): String = "$" + NumberFormat.getIntegerInsta
 // Muestra la pantalla de precios venta admin.
 @Composable
 fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = admin.sucursalActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -43,7 +43,7 @@ fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewM
             BotonAccion("Guardar precio", enabled = !ocupado && elegido != null && valor != null && valor in 1L..100_000_000L,
                 onClick = {
                     ocupado = true
-                    admin.configurarPrecioVenta(usuario, elegido!!, valor!!) { _, msg -> ocupado = false; mensaje = msg }
+                    admin.configurarPrecioVenta(usuario, elegido!!, valor!!) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); ocupado = false; mensaje = msg }
                 })
             if (mensaje.isNotBlank()) Text(mensaje)
         }

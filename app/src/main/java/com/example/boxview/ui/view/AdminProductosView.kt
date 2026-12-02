@@ -17,6 +17,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 
 @Composable
 fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val usuario = base.sesion ?: return
     val sid = admin.sucursalActiva?.id ?: return
     if (usuario.rol != "ADMIN_SUCURSAL") return
@@ -38,7 +39,7 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
             text = { Text("No se eliminarán las existencias ni el historial del producto.") },
             confirmButton = { TextButton(enabled = !estado.cargando, onClick = {
                 cambiando = null
-                base.cambiarEstadoCatalogoAdmin(producto) { ok, texto -> mensaje = texto; fallo = !ok }
+                base.cambiarEstadoCatalogoAdmin(producto) { ok, texto -> avisarOperacion(ok, texto); mensaje = texto; fallo = !ok }
             }) { Text("Confirmar") } },
             dismissButton = { TextButton(onClick = { cambiando = null }) { Text("Cancelar") } })
     }
@@ -46,7 +47,7 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
         DialogoEditarProducto(producto, guardando || estado.cargando, alCerrar = { editando = null }, alGuardar = { n, c, m ->
             guardando = true
             mensaje = ""
-            base.editarCatalogoAdmin(producto, n, c, m) { ok, texto ->
+            base.editarCatalogoAdmin(producto, n, c, m) { ok, texto -> avisarOperacion(ok, texto);
                 guardando = false
                 mensaje = texto
                 fallo = !ok
@@ -65,8 +66,8 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
         }
         TarjetaPanel {
             Text("Productos registrados (${productos.size})", fontWeight = FontWeight.Bold)
-            BotonAccion("Actualizar", enabled = !estado.cargando, outlined = true, onClick = { base.cargarCatalogoAdmin() })
-            if (estado.cargando) CircularProgressIndicator()
+            BotonAccion("Actualizar", cargando = estado.cargando, enabled = !estado.cargando, outlined = true,
+                onClick = { base.cargarCatalogoAdmin(avisarOperacion) })
             if (estado.error.isNotBlank()) Text(estado.error, color = MaterialTheme.colorScheme.error)
             if (mensaje.isNotBlank()) Text(mensaje, color = if (fallo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             CampoFormulario("Buscar en el catálogo", filtro, { filtro = it })
@@ -76,11 +77,12 @@ fun PantallaCatalogoProductosAdmin(base: OperadorViewModel, admin: Administrador
                     Text("${producto.codigo} · ${producto.nombre}", fontWeight = FontWeight.SemiBold)
                     Text("${producto.categoria} · Mínimo: ${producto.minimo}",
                         style = MaterialTheme.typography.bodySmall)
-                    EtiquetaEstado(if (producto.activo) "Activo" else "Inactivo", warning = !producto.activo)
-                    EtiquetaEstado(if (producto.qrVinculado.isNullOrBlank()) "QR pendiente" else "QR vinculado", warning = producto.qrVinculado.isNullOrBlank())
+                    EtiquetaEstado(if (producto.activo) "Activo" else "Inactivo", warning = !producto.activo, success = producto.activo)
+                    EtiquetaEstado(if (producto.qrVinculado.isNullOrBlank()) "QR pendiente" else "QR vinculado", warning = producto.qrVinculado.isNullOrBlank(), success = !producto.qrVinculado.isNullOrBlank())
+                    if (producto.sucursalRegistroId != sid) Text("Registrado en otra sucursal · solo consulta", style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(enabled = producto.activo && !estado.cargando, onClick = { editando = producto }) { Text("Editar producto") }
-                        TextButton(enabled = !estado.cargando, onClick = { cambiando = producto }) { Text(if (producto.activo) "Desactivar" else "Reactivar") }
+                        TextButton(enabled = producto.sucursalRegistroId == sid && producto.activo && !estado.cargando, onClick = { editando = producto }) { Text("Editar producto") }
+                        TextButton(enabled = producto.sucursalRegistroId == sid && !estado.cargando, onClick = { cambiando = producto }) { Text(if (producto.activo) "Desactivar" else "Reactivar") }
                     }
                 }
                 HorizontalDivider()

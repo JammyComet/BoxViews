@@ -79,7 +79,6 @@ private fun DrawScope.caja(x: Float, y: Float, abierta: Float, alas: Float = 0f,
     drawRect(marronOscuro, Offset(x + 79, y + 39), Size(2f, 14f))
 }
 
-// Componente visual de animacion caja entrada.
 @Composable
 fun AnimacionCajaEntrada(alTerminar: () -> Unit) {
     val desplazamiento = remember { Animatable(-1.35f) }
@@ -104,7 +103,7 @@ fun AnimacionCajaEntrada(alTerminar: () -> Unit) {
 }
 
 // animacion de salida de la caja
-// Componente visual de animacion caja salida.
+
 @Composable
 fun AnimacionCajaSalida(alTerminar: () -> Unit) {
     val carga = remember { Animatable(0f) }

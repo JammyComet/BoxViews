@@ -3,6 +3,10 @@ package com.example.boxview.ui.components
 // Componente: Botones, tarjetas, filas y campos reutilizables.
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,8 +46,8 @@ fun TituloSeccion(eyebrow: String, title: String, subtitle: String? = null) {
 
 // Card reutilizable que agrupa contenido.
 @Composable
-fun TarjetaPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier = modifier.fillMaxWidth().animateContentSize(),
+fun TarjetaPanel(modifier: Modifier = Modifier, animarContenido: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = if (animarContenido) modifier.fillMaxWidth().animateContentSize() else modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp), color = Color.White,
         border = BorderStroke(1.dp, Color(0xFFEADFD5)),
         shadowElevation = 1.dp) {
@@ -55,22 +59,33 @@ fun TarjetaPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope
 @Composable
 fun BotonAccion(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     outlined: Boolean = false, enabled: Boolean = true,
-    icon: ImageVector? = null) {
+    icon: ImageVector? = null, cargando: Boolean = false) {
+    val disponible = enabled && !cargando
+    val interaccion = remember { MutableInteractionSource() }
+    val pulsado by interaccion.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (pulsado && disponible) 0.98f else 1f, label = "presion-boton")
     val animatedBackground by animateColorAsState(
-        targetValue = if (enabled) CAFE else Color(0xFFB8ABA0), label = "color-boton"
+        targetValue = if (disponible) CAFE else Color(0xFFB8ABA0), label = "color-boton"
     )
+    val estilo = modifier.fillMaxWidth().heightIn(min = 46.dp).scale(escala)
+    val contenido: @Composable RowScope.() -> Unit = {
+        if (cargando) {
+            CircularProgressIndicator(Modifier.size(17.dp), color = CAFE, strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            Icon(icon, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp))
+        }
+        Text(if (cargando) "Procesando…" else text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
     if (outlined) {
-        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 46.dp),
-            shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, CAFE)) {
-            if (icon != null) { Icon(icon, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)) }
-            Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
+        OutlinedButton(onClick = onClick, enabled = disponible, modifier = estilo,
+            interactionSource = interaccion, shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, CAFE), content = contenido)
     } else {
-        Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 46.dp),
-            shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = animatedBackground)) {
-            if (icon != null) { Icon(icon, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)) }
-            Text(text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
+        Button(onClick = onClick, enabled = disponible, modifier = estilo,
+            interactionSource = interaccion, shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = animatedBackground,
+                disabledContainerColor = ARENA, disabledContentColor = TINTA.copy(alpha = 0.72f)), content = contenido)
     }
 }
 

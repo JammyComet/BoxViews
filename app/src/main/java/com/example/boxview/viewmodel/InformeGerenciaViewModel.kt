@@ -7,15 +7,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
+class InformeGerenciaViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.informesGerenciaDao()
 
     // Informes observados desde Room.
@@ -44,7 +46,7 @@ class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 // Operacion agrupada en Room.
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.gerenteValido(gerente.id) == 1) { "Sin permiso de gerencia" }
                     require(db.campaniasMensualesDao().revisar(id, gerente.id, System.currentTimeMillis()) == 1) {
                         "El informe no está finalizado o ya se revisó"
@@ -59,7 +61,7 @@ class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
                      respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(admin.rol == "ADMIN_SUCURSAL" &&
                         db.abastecimientoExternoDao().adminAutorizadoExterno(admin.id, sucursalId) == 1) {
                         "Sucursal no autorizada"
@@ -97,7 +99,7 @@ class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
     fun revisarTienda(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.gerenteValido(gerente.id) == 1) { "Sin permiso de gerencia" }
                     require(dao.revisarTienda(id, gerente.id, System.currentTimeMillis()) == 1) {
                         "Informe no disponible o ya revisado"
@@ -111,7 +113,7 @@ class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
     fun marcarRevisado(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                val texto = db.withTransaction {
+                val texto = transacciones.ejecutar {
                     require(dao.gerenteValido(gerente.id) == 1) { "Solo gerencia puede revisar informes" }
                     require(dao.marcarRevisado(id, gerente.id, System.currentTimeMillis()) == 1) {
                         "El informe ya fue revisado o no existe"

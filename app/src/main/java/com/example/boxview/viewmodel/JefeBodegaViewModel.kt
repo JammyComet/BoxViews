@@ -7,7 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,9 +19,12 @@ import kotlinx.coroutines.withContext
 import android.util.Base64
 import java.security.SecureRandom
 
-class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
+class JefeBodegaViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
 
     data class LineaOrden(val productoId: Long, val cantidad: Int)
@@ -113,7 +115,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
     /** Vincula o reemplaza una etiqueta física; jamás crea producto ni modifica el stock. */
     fun vincularQr(jefe: Usuario, bodegaId: Long, productoId: Long, lectura: String,
                    resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(jefe.activo && jefe.rol == "JEFE_BODEGA") { "Solo jefatura de bodega puede vincular QR" }
             comprobarJefe(jefe.id, bodegaId)
             val producto = dao.productoPorId(productoId) ?: error("Producto no encontrado")
@@ -163,7 +165,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
         val sal = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val claveHash = withContext(Dispatchers.Default) { hashClave(clave, sal) }
         // Operacion agrupada en Room.
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             require(dao.usuarioPorCorreo(limpio) == null) { "Ese correo ya está registrado" }
             val id = dao.siguienteIdUsuario()
@@ -176,7 +178,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun asignarOperador(jefe: Usuario, bodegaId: Long, operadorId: Long,
                         resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val user = dao.usuarioPorId(operadorId) ?: error("Usuario no encontrado")
             require(user.activo && user.rol == "OPERADOR_BODEGA") { "Solo se pueden asignar operadores activos" }
@@ -193,7 +195,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun retirarOperador(jefe: Usuario, bodegaId: Long, operadorId: Long,
                         resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             comprobarRetiroOperadorBodega(dao, operadorId, bodegaId)
             require(dao.retirarPermiso(operadorId, bodegaId) == 1) { "No se pudo retirar el acceso" }
@@ -205,7 +207,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun crearOrden(jefe: Usuario, origen: Bodega, destinoId: Long, operadorId: Long,
                    lineas: List<LineaOrden>, resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, origen.id)
             require(dao.existeSucursal(destinoId) == 1) { "La tienda de destino no existe" }
             require(dao.abasteceSucursal(origen.id, destinoId) == 1) { "La tienda de destino no corresponde a esta bodega" }
@@ -245,7 +247,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
     // orden desde un pedido de tienda
     fun atenderSolicitud(jefe: Usuario, bodega: Bodega, solicitudId: Long, operadorId: Long,
                         resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodega.id)
             val primera = dao.solicitudPorId(solicitudId) ?: error("Solicitud inexistente")
             require(primera.estado == "PENDIENTE" && primera.bodegaId == bodega.id) {
@@ -299,7 +301,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
                             respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.autorizadoJefe(jefe.id, bodegaId) == 1) { "Jefatura no autorizada" }
                     require(motivo.trim().length in 5..250) { "Indica el motivo de la devolución" }
                     val caja = dao.cajaPorId(cajaId) ?: error("Orden inexistente")
@@ -320,7 +322,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
                         respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.autorizadoJefe(jefe.id, bodegaId) == 1) { "Jefatura no autorizada" }
                     val caja = dao.cajaPorId(cajaId) ?: error("Orden inexistente")
                     require(caja.tipo == "SALIDA" && caja.bodegaOrigenId == bodegaId &&
@@ -373,7 +375,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelarOrden(jefe: Usuario, bodegaId: Long, cajaId: Long,
                       resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val caja = dao.cajaPorId(cajaId) ?: error("Orden inexistente")
             require(caja.bodegaOrigenId == bodegaId && caja.tipo == "SALIDA" && caja.estado == "ORDEN_ASIGNADA") {
@@ -390,7 +392,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
     // abrir inventario mensual
     fun abrirInventario(jefe: Usuario, bodegaId: Long, nombre: String,
                         asignaciones: Map<Long, Long>, resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val titulo = nombre.trim().lowercase().replaceFirstChar { it.uppercase() }
             require(Regex("^(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\\s+20\\d{2}(\\s*-\\s*[\\p{L}0-9][\\p{L}0-9 _-]{1,50})?$", RegexOption.IGNORE_CASE).matches(titulo)) {
@@ -444,7 +446,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
     fun asignarZonaInventario(jefe: Usuario, bodegaId: Long, inventarioId: Long,
                              posicionId: Long, operadorId: Long,
                              resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val inv = dao.inventarioBodegaPorId(inventarioId) ?: error("Inventario no encontrado")
             require(inv.bodegaId == bodegaId && inv.estado == "ABIERTO") { "El inventario ya no acepta asignaciones" }
@@ -469,7 +471,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelarInventarioGeneral(jefe: Usuario, bodegaId: Long, inventarioId: Long,
                                   motivo: String, resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val inv = dao.inventarioBodegaPorId(inventarioId) ?: error("Inventario no encontrado")
             require(inv.bodegaId == bodegaId && inv.estado in listOf("ABIERTO", "PENDIENTE_REVISION")) {
@@ -498,7 +500,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun solicitarReconteo(jefe: Usuario, bodegaId: Long, inventarioId: Long, tareaId: Long,
                            resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val general = dao.inventarioBodegaPorId(inventarioId) ?: error("Inventario no encontrado")
             val tarea = dao.periodoPorId(tareaId) ?: error("Tarea no encontrada")
@@ -571,7 +573,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cerrarInventarioGeneral(jefe: Usuario, bodegaId: Long, id: Long, motivo: String,
                                  resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val inv = dao.inventarioBodegaPorId(id) ?: error("Inventario inexistente")
             require(inv.bodegaId == bodegaId && inv.estado == "PENDIENTE_REVISION") { "Faltan conteos o ya fue cerrado" }
@@ -593,7 +595,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun aprobarInventarioGeneral(jefe: Usuario, bodegaId: Long, id: Long,
                                   resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val inv = dao.inventarioBodegaPorId(id) ?: error("Inventario inexistente")
             require(inv.bodegaId == bodegaId && inv.estado == "PENDIENTE_REVISION") { "El período no está listo" }
@@ -662,7 +664,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cerrarInventario(jefe: Usuario, bodegaId: Long, periodoId: Long,
                          resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val periodo = dao.periodoPorId(periodoId) ?: error("Inventario inexistente")
             require(periodo.bodegaId == bodegaId && periodo.estado == "ENTREGADO") {
@@ -676,7 +678,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
     // aplicar productos contados
     fun aprobarInventario(jefe: Usuario, bodegaId: Long, periodoId: Long,
                           resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val periodo = dao.periodoPorId(periodoId) ?: error("Inventario inexistente")
             require(periodo.bodegaId == bodegaId && periodo.estado == "ENTREGADO") {
@@ -737,7 +739,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resolverIncidencia(jefe: Usuario, bodegaId: Long, incidenciaId: Long, observacion: String,
                            resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             require(observacion.trim().length >= 5) { "Escribe una observación de revisión" }
             val incidencia = dao.incidenciaPorId(incidenciaId) ?: error("Incidencia inexistente")
@@ -755,7 +757,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun crearUbicacionBodega(jefe: Usuario, bodegaId: Long, nombre: String, tipo: String,
                              padreId: Long?, resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             require(db.campaniasMensualesDao().campañaActiva("BODEGA", bodegaId) == 0) {
                 "No se pueden renombrar ubicaciones mientras la campaña mensual esté abierta"
@@ -786,7 +788,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renombrarUbicacionBodega(jefe: Usuario, bodegaId: Long, id: Long, nombre: String,
                                  resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val lugar = dao.posicionPorId(id) ?: error("Ubicación no encontrada")
             require(lugar.bodegaId == bodegaId) { "Ubicación ajena a esta bodega" }
@@ -806,7 +808,7 @@ class JefeBodegaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun activarUbicacionBodega(jefe: Usuario, bodegaId: Long, id: Long, activar: Boolean,
                                 resultado: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe.id, bodegaId)
             val actuales = dao.posicionesActuales(bodegaId)
             val lugar = actuales.firstOrNull { it.id == id } ?: error("Ubicación no encontrada")

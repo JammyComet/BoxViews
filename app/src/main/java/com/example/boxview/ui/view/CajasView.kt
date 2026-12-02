@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Detalle y movimientos de cajas de bodega.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -26,6 +25,7 @@ private data class FilaPreparacion(val id: Int, val detalleId: Long, val posicio
 // Muestra la pantalla de detalle caja.
 @Composable
 fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val caja by remember(vm.cajaActivaId) { vm.cajaActiva() }.collectAsState(initial = null)
     val detalles by remember(vm.cajaActivaId) { vm.detallesCajaActiva() }.collectAsState(initial = emptyList())
@@ -313,14 +313,14 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                     Text("He comprobado físicamente las cantidades", Modifier.padding(top = 12.dp))
                 }
                 if (mensaje.isNotBlank()) Text(mensaje, color = MaterialTheme.colorScheme.primary)
-                BotonAccion("Guardar avance", outlined = true, enabled = !guardando && validas,
+                BotonAccion("Guardar avance", cargando = guardando, outlined = true, enabled = !guardando && validas,
                     icon = Icons.Default.Save, onClick = {
                         guardando = true
                         if (ingreso) vm.guardarAvanceCaja(
                             detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) }, (if (ingreso && inventarioMensual && posicionRecepcion != null)
                                 detalles.associate { it.id to posicionRecepcion.id } else ubicaciones.toMap())
-                        ) { _, msg -> mensaje = msg; guardando = false }
-                        else vm.guardarAvanceSalida(registrosSalida()) { _, msg -> mensaje = msg; guardando = false }
+                        ) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); mensaje = msg; guardando = false }
+                        else vm.guardarAvanceSalida(registrosSalida()) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); mensaje = msg; guardando = false }
                     })
                 BotonAccion(if (ingreso) "Confirmar recepción" else "Finalizar preparación",
                     enabled = !guardando && validas && (if (ingreso) declaracion && nuevosConQr else todoPreparado),
@@ -336,10 +336,10 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                     if (ingreso) vm.confirmarCaja(
                         detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) }, (if (ingreso && inventarioMensual && posicionRecepcion != null)
                                 detalles.associate { it.id to posicionRecepcion.id } else ubicaciones.toMap())
-                    ) { ok, msg ->
+                    ) { ok, msg -> avisarOperacion(ok, msg);
                         guardando = false; mensaje = msg
                         if (ok) terminado = true
-                    } else vm.confirmarSalida(registrosSalida()) { ok, msg ->
+                    } else vm.confirmarSalida(registrosSalida()) { ok, msg -> avisarOperacion(ok, msg);
                         guardando = false; mensaje = msg
                         if (ok) alDespachar()
                     }

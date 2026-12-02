@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Conteo mensual de productos en bodega.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -21,6 +20,7 @@ private data class FilaFisica(val productoId: Long, val posicionId: Long, val ca
 // Muestra la pantalla de inventario mensual.
 @Composable
 fun PantallaInventarioMensual(vm: OperadorViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val periodo by remember(vm.bodegaActiva?.id, vm.sesion?.id) { vm.periodoInventario() }
         .collectAsState(initial = null)
@@ -130,7 +130,7 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
                 EtiquetaEstado("Estante vacío confirmado", success = true)
                 BotonAccion("Volver a contar este estante", outlined = true, enabled = !guardando, onClick = {
                     guardando = true
-                    vm.reabrirEstanteVacioInventario(actual.id, estante) { _, texto ->
+                    vm.reabrirEstanteVacioInventario(actual.id, estante) { resultadoOk, texto -> avisarOperacion(resultadoOk, texto);
                         mensaje = texto; guardando = false
                     }
                 })
@@ -208,9 +208,9 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
         }
         if (mensaje.isNotBlank()) Text(mensaje, color = MaterialTheme.colorScheme.primary)
         val validas = filas.all { it.cantidad.toIntOrNull()?.let { n -> n in 0..100000 } == true }
-        BotonAccion("Guardar borrador", outlined = true, enabled = !guardando && validas, onClick = {
+        BotonAccion("Guardar borrador", cargando = guardando, outlined = true, enabled = !guardando && validas, onClick = {
             guardando = true
-            vm.guardarBorradorInventario(actual.id, registros()) { _, respuesta ->
+            vm.guardarBorradorInventario(actual.id, registros()) { resultadoOk, respuesta -> avisarOperacion(resultadoOk, respuesta);
                 mensaje = respuesta; guardando = false
             }
         })
@@ -226,7 +226,7 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
                 confirmButton = { TextButton(enabled = !guardando, onClick = {
                     confirmarVacio = false
                     guardando = true
-                    vm.confirmarEstanteVacioInventario(actual.id, estanteId) { correcto, texto ->
+                    vm.confirmarEstanteVacioInventario(actual.id, estanteId) { correcto, texto -> avisarOperacion(correcto, texto);
                         guardando = false; mensaje = texto
                         if (correcto) {
                             filas.removeAll { it.posicionId == estanteId }
@@ -245,7 +245,7 @@ fun PantallaInventarioMensual(vm: OperadorViewModel) {
             confirmButton = { TextButton(enabled = !guardando, onClick = {
                 confirmacion = false
                 guardando = true
-                vm.guardarInventarioMensual(actual.id, registros(), revisionFisica) { _, respuesta ->
+                vm.guardarInventarioMensual(actual.id, registros(), revisionFisica) { resultadoOk, respuesta -> avisarOperacion(resultadoOk, respuesta);
                     mensaje = respuesta; guardando = false
                 }
             }) { Text("Guardar") } },

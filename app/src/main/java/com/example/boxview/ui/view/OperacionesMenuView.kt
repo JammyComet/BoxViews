@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Menú de operaciones del operador.
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.MoveToInbox

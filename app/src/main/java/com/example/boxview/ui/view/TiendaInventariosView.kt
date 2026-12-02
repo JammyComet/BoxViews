@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Conteos e inventarios de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
@@ -15,6 +14,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // Muestra la pantalla de inventarios tienda.
 @Composable
 fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     val jefe = base.sesion?.rol == "JEFE_TIENDA"
     // Datos observados por esta pantalla.
@@ -99,7 +99,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
             BotonAccion("Abrir inventario de zonas seleccionadas", enabled = !ocupado && nombre.trim().length >= 3 && incluidas.isNotEmpty(), onClick = {
                 ocupado = true
                 val asignaciones = incluidas.associate { it.id to (reparto[it.id] ?: responsableZona ?: 0L) }
-                tienda.abrirInventarioTienda(base.sesion, nombre, asignaciones) { ok, msg ->
+                tienda.abrirInventarioTienda(base.sesion, nombre, asignaciones) { ok, msg -> avisarOperacion(ok, msg);
                     mensaje = msg; ocupado = false
                     if (ok) { nombre = ""; historialId = null; reparto.clear(); seleccionadas.clear() }
                 }
@@ -145,7 +145,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
                 BotonAccion("Cancelar inventario sin ajustes", outlined = true,
                     enabled = !ocupado && observacion.trim().length >= 5, onClick = {
                     ocupado = true
-                    tienda.cancelarInventarioTienda(base.sesion, activo.id, observacion) { ok, msg ->
+                    tienda.cancelarInventarioTienda(base.sesion, activo.id, observacion) { ok, msg -> avisarOperacion(ok, msg);
                         ocupado = false; mensaje = msg
                         if (ok) observacion = ""
                     }
@@ -155,7 +155,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
                     enabled = !ocupado && zonasCompletas && completadas == lineasActivas.size &&
                         (!diferencias || observacion.trim().length >= 5), onClick = {
                     ocupado = true
-                    tienda.cerrarInventarioTienda(base.sesion, activo.id, observacion) { ok, msg ->
+                    tienda.cerrarInventarioTienda(base.sesion, activo.id, observacion) { ok, msg -> avisarOperacion(ok, msg);
                         ocupado = false; mensaje = msg
                         if (ok) observacion = ""
                     }
@@ -177,7 +177,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
                 (hallazgoCantidad.toIntOrNull() ?: 0) in 1..100000, onClick = {
                 ocupado = true
                 tienda.registrarHallazgoTienda(base.sesion, activo.id, hallazgoProducto!!,
-                    hallazgoPosicion!!, hallazgoCantidad.toInt()) { ok, msg ->
+                    hallazgoPosicion!!, hallazgoCantidad.toInt()) { ok, msg -> avisarOperacion(ok, msg);
                     ocupado = false; mensaje = msg
                     if (ok) { hallazgoProducto = null; hallazgoPosicion = null; hallazgoCantidad = "" }
                 }
@@ -242,7 +242,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
                 BotonAccion("Guardar conteos registrados", enabled = !ocupado && nuevos.isNotEmpty() &&
                     cantidades.size == nuevos.size, onClick = {
                     ocupado = true
-                    tienda.guardarConteosTienda(base.sesion, activo.id, nuevos) { ok, msg ->
+                    tienda.guardarConteosTienda(base.sesion, activo.id, nuevos) { ok, msg -> avisarOperacion(ok, msg);
                         ocupado = false; mensaje = msg
                         if (ok) cantidades.clear()
                     }
@@ -268,7 +268,7 @@ fun PantallaInventariosTienda(base: OperadorViewModel, tienda: TrabajadorTiendaV
                 confirmButton = { TextButton(enabled = !ocupado, onClick = {
                     confirmarVacioPosicion = null
                     ocupado = true
-                    tienda.confirmarEstanteVacioTienda(base.sesion, activo.id, estanteId) { correcto, texto ->
+                    tienda.confirmarEstanteVacioTienda(base.sesion, activo.id, estanteId) { correcto, texto -> avisarOperacion(correcto, texto);
                         ocupado = false; mensaje = texto
                         if (correcto) {
                             lineas.filter { it.posicionId == estanteId }.forEach { cantidades.remove(it.id) }

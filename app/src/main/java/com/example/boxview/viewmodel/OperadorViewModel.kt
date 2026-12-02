@@ -12,7 +12,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.boxview.modelo.*
-import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,18 +32,37 @@ import com.example.boxview.remoto.mensajeServidor
 import retrofit2.HttpException
 import java.io.IOException
 
-class OperadorViewModel(app: Application) : AndroidViewModel(app) {
+class OperadorViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db),
+    private val servidor: SesionServidorRepository = SesionServidorRepository(),
+    private val indicadorExterno: com.example.boxview.remoto.IndicadorExternoRepository = com.example.boxview.remoto.IndicadorExternoRepository()
+) : AndroidViewModel(app) {
     // conexion a la base de datos
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
-    private val servidor = SesionServidorRepository()
+    // La misma sesión que autentica al usuario se reutiliza en todas las consultas oficiales.
+    suspend fun dolarExterno() = indicadorExterno.dolar()
+    suspend fun stockServidor(sid: Long) = servidor.stock(sid)
+    suspend fun solicitudesServidor(sid: Long?) = if (sid == null) servidor.todasGerencia() else servidor.solicitudes(sid)
+    suspend fun productosSolicitudServidor(id: Long) = servidor.productosSolicitud(id)
+    suspend fun recepcionServidor(id: Long) = servidor.recepcion(id)
+    suspend fun catalogoServidor() = servidor.catalogo()
+    fun ejecutarOperacionServidor(operacion: suspend com.example.boxview.remoto.SesionServidorRepository.() -> Unit,
+        respuesta: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            try { servidor.operacion(); respuesta(true, "Operación guardada en el servidor") }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { respuesta(false, mensajeServidor(e)) }
+        }
+    }
     private var vigilanciaSesion: Job? = null
     private var tareaCatalogo: Job? = null
     var catalogoAdmin by mutableStateOf(CatalogoAdminEstado())
         private set
 
-    fun cargarCatalogoAdmin() = operarCatalogoAdmin(null)
+    fun cargarCatalogoAdmin(respuesta: (Boolean, String) -> Unit = { _, _ -> }) = operarCatalogoAdmin(null, respuesta)
 
     fun editarCatalogoAdmin(producto: ProductoServidorResponse, nombre: String, categoria: String, minimo: Int,
         respuesta: (Boolean, String) -> Unit) = operarCatalogoAdmin({
@@ -69,15 +87,15 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
             var mutacionConfirmada = false
             try {
                 if (operacion != null) { operacion(); mutacionConfirmada = true }
-                val productos = servidor.catalogoAdministracion().filter { it.sucursalRegistroId == sid }
+                val productos = (servidor.catalogoAdministracion() + servidor.catalogo()).distinctBy { it.id }.sortedBy { it.codigo }
                 catalogoAdmin = CatalogoAdminEstado(productos = productos)
-                if (operacion != null) respuesta(true, "Cambios guardados en el servidor")
+                respuesta(true, if (operacion != null) "Cambios guardados en el servidor" else "Catálogo actualizado")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 val msg = if (mutacionConfirmada) "Cambio guardado; no se pudo actualizar la lista. Pulsa Actualizar."
                     else mensajeServidor(e)
                 catalogoAdmin = CatalogoAdminEstado(error = msg)
-                if (operacion != null) respuesta(mutacionConfirmada, msg)
+                respuesta(mutacionConfirmada, msg)
             }
         }
     }
@@ -146,7 +164,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                         // crear gerencia por separado si faltó durante la carga
                         try {
                             // Operacion agrupada en Room.
-                            db.withTransaction { asegurarGerencia(dao, ::hash) }
+                            transacciones.ejecutar { asegurarGerencia(dao, ::hash) }
                         } catch (errorGerencia: Exception) {
                             Log.e("BoxViewAcceso", "No se pudo comprobar la cuenta de gerencia", errorGerencia)
                         }
@@ -156,7 +174,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                         // cualquier dato de muestra, Room revierte también todas las cuentas.
                         // Recuperar SOLO acceso básico, sin ocultar el problema del catálogo.
                         try {
-                            db.withTransaction {
+                            transacciones.ejecutar {
                                 asegurarAccesoBasicoTrasFalloInicial(dao, ::hash)
                             }
                             avisoInicio = "Algunas funciones podrían no estar disponibles. Puedes intentar ingresar."
@@ -331,7 +349,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
                     // Al identificar la caja por QR (o por código manual de respaldo),
                     // se registra su llegada. La comprobación y el stock son posteriores.
                     if (caja.estado != "EN_REVISION") {
-                        db.withTransaction {
+                        transacciones.ejecutar {
                             require(dao.autorizado(usuario.id, bodega) > 0) { "Bodega no autorizada" }
                             require(dao.registrarLlegadaBodega(caja.id, bodega, usuario.id) == 1) {
                                 "La caja cambió de estado. Actualiza la lista e inténtalo nuevamente"
@@ -363,7 +381,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         if (modoCaja != "INGRESO") return resultado(false, "La caja no está en modo recepción")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.autorizado(usuario.id, bodega) > 0) { "Sin permiso en esta bodega" }
                     val caja = dao.cajaPorId(id) ?: error("Caja inexistente")
                     require(caja.bodegaDestinoId == bodega && caja.asignadoA == usuario.id &&
@@ -477,7 +495,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         if (modoCaja != "SALIDA") return resultado(false, "La caja no está en preparación")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     require(dao.autorizado(usuario.id, bodega) > 0) { "Sin permiso en esta bodega" }
                     val caja = dao.cajaPorId(id) ?: error("Caja inexistente")
                     require(caja.tipo == "SALIDA" && caja.bodegaOrigenId == bodega &&
@@ -567,14 +585,14 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun inicializar() {
         // Primera transacción: acceso garantizado aunque la demo de inventario falle.
-        db.withTransaction {
+        transacciones.ejecutar {
             if (dao.numeroUsuarios() == 0) {
                 asegurarAccesoBasicoTrasFalloInicial(dao, ::hash)
             }
         }
         // Segunda transacción: catálogo y operaciones. Reintentable en próximas aperturas
         // SOLO cuando el catálogo demo sigue vacío, sin sobrescribir operaciones existentes.
-        db.withTransaction {
+        transacciones.ejecutar {
             cargarDatosIniciales(dao, db.preciosVentaDao(), db.abastecimientoExternoDao(),
                 db.operacionesTiendaDao(), db.informesGerenciaDao(), ::hash)
         }
@@ -591,7 +609,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario.rol != "OPERADOR_BODEGA") return resultado(false, "Solo el operador puede confirmar estantes")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     validarInventario(usuario.id, bodega.id, periodoId, emptyList(), permitirVacio = true)
                     require(posicionId in dao.zonasPeriodoActuales(periodoId)) { "Estante no asignado" }
                     val general = dao.periodoPorId(periodoId)?.inventarioBodegaId ?: error("Inventario no disponible")
@@ -619,7 +637,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         if (usuario.rol != "OPERADOR_BODEGA") return resultado(false, "Acceso de operador requerido")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     validarInventario(usuario.id, bodega.id, periodoId, emptyList(), permitirVacio = true)
                     require(dao.quitarEstanteVacio("BODEGA", periodoId, posicionId) == 1) { "El estante no estaba marcado vacío" }
                     dao.guardarEventoAdministrativo(EventoAdministrativo(sucursalId = bodega.sucursalId,
@@ -640,7 +658,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         val bodega = bodegaActiva?.id ?: return resultado(false, "Selecciona una bodega")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     validarInventario(usuario.id, bodega, periodoId, lineas, permitirVacio = true)
                     val vacios = dao.estantesVaciosActuales("BODEGA", periodoId).map { it.posicionId }.toSet()
                     require(lineas.none { it.posicionId in vacios && it.cantidad != 0 }) {
@@ -694,7 +712,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
         val bodega = bodegaActiva?.id ?: return resultado(false, "Selecciona una bodega")
         viewModelScope.launch {
             try {
-                db.withTransaction {
+                transacciones.ejecutar {
                     validarInventario(usuario.id, bodega, periodoId, lineas, permitirVacio = false)
                     val zonas = dao.zonasPeriodoActuales(periodoId).toSet()
                     val vacios = dao.estantesVaciosActuales("BODEGA", periodoId).map { it.posicionId }.toSet()
@@ -730,7 +748,7 @@ class OperadorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // Reglas y cambios del traslado.
-    private suspend fun registrarTraslado(usuario: Long, bodega: Long, producto: Long, origen: Long, destino: Long, cantidad: Int) = db.withTransaction {
+    private suspend fun registrarTraslado(usuario: Long, bodega: Long, producto: Long, origen: Long, destino: Long, cantidad: Int) = transacciones.ejecutar {
         require(cantidad > 0) { "La cantidad debe ser mayor a cero" }
         require(origen != destino) { "Selecciona una posición de destino diferente" }
         require(dao.autorizado(usuario, bodega) > 0) { "Acceso no autorizado a esta bodega" }

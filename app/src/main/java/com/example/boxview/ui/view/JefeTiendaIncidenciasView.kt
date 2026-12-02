@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Incidencias de tienda.
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.font.FontWeight
@@ -13,6 +12,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 @Composable
 fun PantallaIncidenciasJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel,
                                  jefe: JefeTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -36,7 +36,7 @@ fun PantallaIncidenciasJefeTienda(base: OperadorViewModel, tienda: TrabajadorTie
                 if (incidencia.estado == "PENDIENTE") BotonAccion("Marcar como revisada",
                     enabled = !procesando, onClick = {
                         procesando = true
-                        jefe.revisarIncidencia(usuario, sid, incidencia) { _, msg ->
+                        jefe.revisarIncidencia(usuario, sid, incidencia) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
                             procesando = false; mensaje = msg
                         }
                     })

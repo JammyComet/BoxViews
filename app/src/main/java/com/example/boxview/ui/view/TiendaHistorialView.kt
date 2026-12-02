@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Historial de movimientos de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -151,7 +150,6 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
     }
 }
 
-// Componente visual de seccion historial tienda.
 @Composable
 private fun SeccionHistorialTienda(titulo: String, cantidad: Int) {
     Spacer(Modifier.height(4.dp))

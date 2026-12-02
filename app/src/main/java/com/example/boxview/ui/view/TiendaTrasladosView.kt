@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Traslados de productos entre ubicaciones.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -19,6 +18,7 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // Muestra la pantalla de traslados tienda.
 @Composable
 fun PantallaTrasladosTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val sid = tiendaVm.tiendaActiva?.id
     // Datos observados por esta pantalla.
     val productos by vm.productos.collectAsState(initial = emptyList())
@@ -62,7 +62,7 @@ fun PantallaTrasladosTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
                     origenId != destinoId && n > 0 && n <= origen,
                     icon = Icons.Default.MoveUp, onClick = {
                         ocupado = true
-                        tiendaVm.trasladarEnTienda(vm.sesion, productoId!!, origenId!!, destinoId!!, n) { ok, msg ->
+                        tiendaVm.trasladarEnTienda(vm.sesion, productoId!!, origenId!!, destinoId!!, n) { ok, msg -> avisarOperacion(ok, msg);
                             ocupado = false; mensaje = msg
                             if (ok) tiendaVm.elegirProductoTraslado(productoId)
                         }

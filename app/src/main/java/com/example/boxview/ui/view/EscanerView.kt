@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Pantalla de lectura de códigos QR.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*

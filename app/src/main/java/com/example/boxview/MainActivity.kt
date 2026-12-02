@@ -15,6 +15,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.boxview.modelo.Destinos
 import com.example.boxview.ui.components.MarcoOperador
@@ -134,7 +136,7 @@ class MainActivity : ComponentActivity() {
                             MarcoOperador(vm, Destinos.Inicio.ruta, ir, cerrar) { PantallaInicioOperador(vm, ir) }
                         }
                         composable(Destinos.Stock.ruta) {
-                            MarcoOperador(vm, Destinos.Stock.ruta, ir, cerrar) { PantallaStockOperador(vm, ir) }
+                            MarcoOperador(vm, Destinos.Stock.ruta, ir, cerrar) { PantallaStockServidor(vm, "BODEGA", vm.bodegaActiva?.id, vm.bodegaActiva?.nombre.orEmpty()) }
                         }
                         composable(Destinos.Movimientos.ruta) {
                             MarcoOperador(vm, Destinos.Movimientos.ruta, ir, cerrar) { PantallaTrasladoOperador(vm) }
@@ -143,7 +145,7 @@ class MainActivity : ComponentActivity() {
                             MarcoOperador(vm, Destinos.Operaciones.ruta, ir, cerrar) { PantallaOperacionesOperador(vm, ir) }
                         }
                         composable(Destinos.Ingresos.ruta) {
-                            MarcoOperador(vm, Destinos.Ingresos.ruta, ir, cerrar) { PantallaIngresosAutorizados(vm, ir) }
+                            MarcoOperador(vm, Destinos.Ingresos.ruta, ir, cerrar) { PantallaIngresosMixtos(vm, ir) }
                         }
                         composable(Destinos.Preparacion.ruta) {
                             MarcoOperador(vm, Destinos.Preparacion.ruta, ir, cerrar) { PantallaPrepararDespacho(vm, ir) }
@@ -188,7 +190,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         composable(Destinos.TiendaStock.ruta) {
-                            MarcoTienda(vm, vmTienda, Destinos.TiendaStock.ruta, ir, cerrar) { PantallaStockTienda(vm, vmTienda, ir) }
+                            MarcoTienda(vm, vmTienda, Destinos.TiendaStock.ruta, ir, cerrar) { PantallaStockServidor(vm, "TIENDA", vmTienda.tiendaActiva?.id, vmTienda.tiendaActiva?.nombre.orEmpty()) }
                         }
                         composable(Destinos.TiendaTraslados.ruta) {
                             MarcoTienda(vm, vmTienda, Destinos.TiendaTraslados.ruta, ir, cerrar) {
@@ -224,7 +226,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(Destinos.JefeTiendaStock.ruta) {
                             MarcoJefeTienda(vm, vmTienda, Destinos.JefeTiendaStock.ruta, ir, cerrar) {
-                                PantallaStockJefeTienda(vm, vmTienda)
+                                PantallaStockServidor(vm, "TIENDA", vmTienda.tiendaActiva?.id, vmTienda.tiendaActiva?.nombre.orEmpty())
                             }
                         }
                         composable(Destinos.JefeTiendaReposicion.ruta) {
@@ -279,7 +281,9 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(Destinos.AdminAbastecimiento.ruta) {
                             MarcoAdministrador(vm, vmAdmin, Destinos.AdminAbastecimiento.ruta, ir, cerrar) {
-                                PantallaAbastecimientoAdmin(vm, vmAdmin, vmExterno)
+                                val sid = vmAdmin.sucursalActiva?.id ?: return@MarcoAdministrador
+                                val bodegas by remember(sid) { vmAdmin.bodegas(sid) }.collectAsState(initial = emptyList())
+                                PantallaAbastecimientoServidor(vm, bodegas)
                             }
                         }
                         composable(Destinos.AdminPrecios.ruta) {
@@ -299,7 +303,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(Destinos.GerenciaSolicitudes.ruta) {
                             MarcoGerencia(vm, vmExterno, Destinos.GerenciaSolicitudes.ruta, ir, cerrar) {
-                                PantallaSolicitudesGerencia(vm, vmExterno)
+                                PantallaAbastecimientoServidor(vm)
                             }
                         }
                         composable(Destinos.GerenciaReportes.ruta) {
@@ -314,7 +318,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(Destinos.JefeAbastecimiento.ruta) {
                             MarcoJefe(vm, Destinos.JefeAbastecimiento.ruta, ir, cerrar) {
-                                PantallaSolicitudesExternasJefe(vm, vmExterno)
+                                PantallaAbastecimientoServidor(vm)
                             }
                         }
                         composable(Destinos.JefeInicio.ruta) {
@@ -330,7 +334,7 @@ class MainActivity : ComponentActivity() {
                             MarcoJefe(vm, Destinos.JefeIncidencias.ruta, ir, cerrar) { PantallaIncidenciasJefe(vm, vmJefe) }
                         }
                         composable(Destinos.JefeStock.ruta) {
-                            MarcoJefe(vm, Destinos.JefeStock.ruta, ir, cerrar) { PantallaStockJefe(vm, ir) }
+                            MarcoJefe(vm, Destinos.JefeStock.ruta, ir, cerrar) { PantallaStockServidor(vm, "BODEGA", vm.bodegaActiva?.id, vm.bodegaActiva?.nombre.orEmpty()) }
                         }
                         composable(Destinos.JefeUbicaciones.ruta) {
                             MarcoJefe(vm, Destinos.JefeUbicaciones.ruta, ir, cerrar) {

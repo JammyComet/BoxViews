@@ -8,7 +8,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
@@ -20,9 +19,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
+class JefeTiendaViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.inventarioDao()
     private val operacionesTienda = db.operacionesTiendaDao()
 
@@ -101,7 +103,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
                        lineas: List<LineaReposicionTiendaModel>,
                        respuesta: (Boolean, String) -> Unit) = realizar({
         // Operacion agrupada en Room.
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(dao.abasteceSucursal(bodegaId, sid) == 1) { "La bodega no pertenece a esta sucursal" }
             require(lineas.isNotEmpty() && lineas.size <= 100) { "Selecciona entre 1 y 100 productos" }
@@ -124,7 +126,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
     }, respuesta)
 
     fun cancelarReposicion(jefe: Usuario, sid: Long, id: Long, respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             val solicitud = dao.solicitudPorId(id) ?: error("Solicitud inexistente")
             require(solicitud.sucursalId == sid && solicitud.estado == "PENDIENTE") { "La solicitud ya fue atendida o cancelada" }
@@ -148,7 +150,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
         val rutNormalizado = rut.replace(".", "").replace("-", "").trim().uppercase()
         val sal = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = withContext(Dispatchers.Default) { hashClave(clave, sal) }
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(dao.usuarioPorCorreo(limpio) == null) { "El correo ya está registrado" }
             require(dao.existeRut(rutNormalizado) == 0) { "El RUT ya está registrado" }
@@ -162,7 +164,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun asignarTrabajador(jefe: Usuario, sid: Long, uid: Long,
                          respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             val trabajador = dao.usuarioPorId(uid) ?: error("Trabajador no encontrado")
             require(trabajador.activo && trabajador.rol == "TRABAJADOR_TIENDA") { "Solo se admiten trabajadores de tienda activos" }
@@ -174,7 +176,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun quitarTrabajador(jefe: Usuario, sid: Long, uid: Long,
                         respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             val trabajador = dao.usuarioPorId(uid) ?: error("Trabajador no encontrado")
             require(trabajador.rol == "TRABAJADOR_TIENDA") { "No se puede retirar el acceso de un jefe de tienda" }
@@ -197,7 +199,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
     // revisar diferencias sin modificar stock
     fun revisarIncidencia(jefe: Usuario, sid: Long, incidencia: IncidenciaCaja,
                           respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(dao.revisarIncidenciaTienda(incidencia.id, sid) == 1) {
                 "La incidencia ya fue revisada o no pertenece a esta tienda"
@@ -211,7 +213,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
     // activar y desactivar ubicaciones
     fun crearUbicacion(jefe: Usuario, sid: Long, codigo: String, zona: String, categoria: String,
                       respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(operacionesTienda.inventarioAbierto(sid) == 0 &&
                 db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0) {
@@ -229,7 +231,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cambiarUbicacion(jefe: Usuario, sid: Long, id: Long, activar: Boolean,
                          respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(operacionesTienda.inventarioAbierto(sid) == 0 &&
                 db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0) {
@@ -253,7 +255,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
     fun crearUbicacionJerarquica(jefe: Usuario, sid: Long, nombre: String, tipo: String,
                                  padreId: Long?, zona: String, categoria: String,
                                  respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(operacionesTienda.inventarioAbierto(sid) == 0 &&
                 db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0) {
@@ -289,7 +291,7 @@ class JefeTiendaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renombrarUbicacionTienda(jefe: Usuario, sid: Long, id: Long, nombre: String,
                                  respuesta: (Boolean, String) -> Unit) = realizar({
-        db.withTransaction {
+        transacciones.ejecutar {
             comprobarJefe(jefe, sid)
             require(operacionesTienda.inventarioAbierto(sid) == 0 &&
                 db.campaniasMensualesDao().campañaActiva("TIENDA", sid) == 0) {

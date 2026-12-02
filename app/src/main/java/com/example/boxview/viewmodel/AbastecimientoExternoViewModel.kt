@@ -7,14 +7,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.example.boxview.modelo.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
-class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
+class AbastecimientoExternoViewModel(
+    app: Application,
+    private val db: AppDatabase = AppDatabase.getDatabase(app),
+    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
+) : AndroidViewModel(app) {
     // Conexion con la capa de datos.
-    private val db = AppDatabase.getDatabase(app)
     private val dao = db.abastecimientoExternoDao()
     private val productosDao = db.productosDao()
     private val cajasDao = db.cajasDao()
@@ -65,7 +67,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun historialCompleto(gerente: Usuario): HistoricoCompleto {
         require(dao.gerenteAutorizado(gerente.id) == 1) { "Se requiere una cuenta de gerencia activa" }
         // Operacion agrupada en Room.
-        return db.withTransaction {
+        return transacciones.ejecutar {
             HistoricoCompleto(dao.todosEventosExterno(), dao.todosMovimientosBodega(),
                 dao.todosMovimientosTienda(), operacionesTiendaDao.salidasGlobales(),
                 informesDao.todosInformesBodega(), informesDao.todosDetallesBodega(),
@@ -100,7 +102,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
                            cantidad: Int, motivo: String, proveedorCotizado: String,
                            precioUnitario: Long,
                            respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(admin.rol == "ADMIN_SUCURSAL" &&
                 dao.adminAutorizadoExterno(admin.id, sid) == 1) {
                 "Solo Administración puede solicitar para su sucursal"
@@ -179,7 +181,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     fun editarProductoPendienteAdmin(admin: Usuario, sid: Long, solicitudId: Long, productoId: Long,
                                     nombre: String, categoria: String, minimo: Int,
                                     respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(admin.rol == "ADMIN_SUCURSAL" && dao.adminAutorizadoExterno(admin.id, sid) == 1) {
                 "Solo Administración puede corregir el producto"
             }
@@ -211,7 +213,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     // Vinculación desde Pedidos esperados; solo con entrega físicamente registrada en revisión.
     fun vincularQrNuevoEnEntrega(jefe: Usuario, bodega: Bodega, productoId: Long,
                                  lectura: String, respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(jefe.rol == "JEFE_BODEGA" &&
                 dao.jefeAutorizadoExterno(jefe.id, bodega.id) == 1) {
                 "Solo la jefatura de esta bodega puede vincular etiquetas nuevas"
@@ -245,7 +247,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     // solicitud del jefe a su propia bodega
     fun solicitar(jefe: Usuario, bodega: Bodega, motivo: String, lineas: List<LineaPedido>,
                  respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(dao.jefeAutorizadoExterno(jefe.id, bodega.id) == 1) { "Sin permiso para solicitar en esta bodega" }
             require(dao.bodegaDeSucursal(bodega.id, bodega.sucursalId) != null) { "Bodega inactiva" }
             require(motivo.trim().length in 5..300) { "Indique un motivo de 5 a 300 caracteres" }
@@ -273,7 +275,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     fun enviar(admin: Usuario, sucursalId: Long, id: Long, observacion: String,
                proveedorCotizado: String, precios: Map<Long, Long>,
                respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(dao.adminAutorizadoExterno(admin.id, sucursalId) == 1) { "Sin permiso en esta sucursal" }
             val solicitud = dao.solicitudPorId(id) ?: error("Solicitud inexistente")
             require(solicitud.sucursalId == sucursalId && solicitud.estado == "PENDIENTE_ADMIN") { "Solicitud no disponible" }
@@ -305,7 +307,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     // la gerencia decide sobre todas las sucursales
     fun decidir(gerente: Usuario, id: Long, aprobar: Boolean, motivo: String,
                respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(dao.gerenteAutorizado(gerente.id) == 1) { "Solo gerencia puede aprobar solicitudes de abastecimiento" }
             val solicitud = dao.solicitudPorId(id) ?: error("Solicitud no encontrada")
             require(solicitud.estado == "EN_GERENCIA") { "Solicitud ya evaluada" }
@@ -331,7 +333,7 @@ class AbastecimientoExternoViewModel(app: Application) : AndroidViewModel(app) {
     // crear recepcion esperada; aun no se modifica el stock
     fun programar(admin: Usuario, sid: Long, id: Long, operadorId: Long, proveedor: String,
                  respuesta: (Boolean, String) -> Unit) = accion({
-        db.withTransaction {
+        transacciones.ejecutar {
             require(dao.adminAutorizadoExterno(admin.id, sid) == 1) { "Sin permiso en esta sucursal" }
             val sol = dao.solicitudPorId(id) ?: error("Solicitud inexistente")
             require(sol.sucursalId == sid && sol.estado == "APROBADA" && sol.entregaCajaId == null) {

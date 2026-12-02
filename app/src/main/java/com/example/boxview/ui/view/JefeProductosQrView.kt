@@ -14,6 +14,7 @@ import com.example.boxview.viewmodel.OperadorViewModel
 
 @Composable
 fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel) {
+    val avisarOperacion = recordarAvisoOperacion()
     val jefe = base.sesion ?: return
     val bodega = base.bodegaActiva ?: return
     if (jefe.rol != "JEFE_BODEGA") return
@@ -38,7 +39,7 @@ fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel
         val p = seleccionado ?: return
         ocupado = true
         mensaje = ""
-        jefeVm.vincularQr(jefe, bodega.id, p.id, valorQr) { ok, resultado ->
+        jefeVm.vincularQr(jefe, bodega.id, p.id, valorQr) { ok, resultado -> avisarOperacion(ok, resultado);
             ocupado = false
             error = !ok
             mensaje = resultado

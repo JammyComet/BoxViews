@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Perfil del trabajador de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*

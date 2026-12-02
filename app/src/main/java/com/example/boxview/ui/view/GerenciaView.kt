@@ -1,6 +1,5 @@
 package com.example.boxview.ui.view
 
-// Pantallas: Panel de gerencia e informes.
 import com.example.boxview.mensajeErrorUsuario
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,7 +70,6 @@ private fun resumenTienda(detalle: List<LineaInventarioTienda>): List<ResumenPro
             it.nombreProductoCierre ?: "Producto #${it.productoId}", it.stockInicio, it.cantidadContada)
     })
 
-// Componente visual de resumen productos gerencia.
 @Composable
 private fun ResumenProductosGerencia(productos: List<ResumenProductoInventario>) {
     val totalSistema = productos.sumOf { it.sistema }
@@ -93,9 +91,9 @@ private fun ResumenProductosGerencia(productos: List<ResumenProductoInventario>)
     }
 }
 
-// Componente visual de informe mensual gerencia.
 @Composable
 private fun InformeMensualGerencia(base: OperadorViewModel, vm: InformeGerenciaViewModel, campania: CampaniaMensual, nombreSucursal: String) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val productos by remember(campania.id) { vm.resumenCampania(campania.id) }.collectAsState(initial = emptyList())
     var mostrar by remember(campania.id) { mutableStateOf(false) }
@@ -117,16 +115,16 @@ private fun InformeMensualGerencia(base: OperadorViewModel, vm: InformeGerenciaV
             if (gerente == null) mensaje = "Sesión no disponible"
             else {
                 procesando = true
-                vm.revisarCampania(gerente, campania.id) { _, texto -> procesando = false; mensaje = texto }
+                vm.revisarCampania(gerente, campania.id) { resultadoOk, texto -> avisarOperacion(resultadoOk, texto); procesando = false; mensaje = texto }
             }
         })
         if (mensaje.isNotBlank()) Text(mensaje)
     }
 }
 
-// Componente visual de informe anterior bodega gerencia.
 @Composable
 private fun InformeAnteriorBodegaGerencia(base: OperadorViewModel, vm: InformeGerenciaViewModel, informe: InformeInventario) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val detalle by remember(informe.id) { vm.detalles(informe.id) }.collectAsState(initial = emptyList())
     val productos = remember(detalle) { resumenBodega(detalle) }
@@ -145,16 +143,16 @@ private fun InformeAnteriorBodegaGerencia(base: OperadorViewModel, vm: InformeGe
             if (gerente == null) mensaje = "Sesión no disponible"
             else {
                 procesando = true
-                vm.marcarRevisado(gerente, informe.id) { _, texto -> procesando = false; mensaje = texto }
+                vm.marcarRevisado(gerente, informe.id) { resultadoOk, texto -> avisarOperacion(resultadoOk, texto); procesando = false; mensaje = texto }
             }
         })
         if (mensaje.isNotBlank()) Text(mensaje)
     }
 }
 
-// Componente visual de informe anterior tienda gerencia.
 @Composable
 private fun InformeAnteriorTiendaGerencia(base: OperadorViewModel, vm: InformeGerenciaViewModel, informe: InventarioTienda, nombreSucursal: String) {
+    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val detalle by remember(informe.id) { vm.detalleTienda(informe.id) }.collectAsState(initial = emptyList())
     val productos = remember(detalle) { resumenTienda(detalle) }
@@ -173,7 +171,7 @@ private fun InformeAnteriorTiendaGerencia(base: OperadorViewModel, vm: InformeGe
             if (gerente == null) mensaje = "Sesión no disponible"
             else {
                 procesando = true
-                vm.revisarTienda(gerente, informe.id) { _, texto -> procesando = false; mensaje = texto }
+                vm.revisarTienda(gerente, informe.id) { resultadoOk, texto -> avisarOperacion(resultadoOk, texto); procesando = false; mensaje = texto }
             }
         })
         if (mensaje.isNotBlank()) Text(mensaje)
