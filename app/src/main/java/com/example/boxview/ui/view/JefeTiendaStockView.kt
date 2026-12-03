@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Stock y diferencias de tienda.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -28,8 +29,10 @@ fun PantallaStockJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVie
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Stock de la tienda", "Consulta de existencias de ${tienda.tiendaActiva?.nombre.orEmpty()}")
         if (diferencias.isNotEmpty()) {
-            Text("Hay ${diferencias.size} diferencia(s) entre stock y ubicaciones. Revisa el inventario.",
-                color = MaterialTheme.colorScheme.error)
+            Text(
+                "Hay ${diferencias.size} diferencia(s) entre stock y ubicaciones. Revisa el inventario.",
+                color = MaterialTheme.colorScheme.error
+            )
         }
         CampoFormulario("Buscar producto", filtro, { filtro = it })
         productos.filter { it.nombre.contains(filtro, true) || it.codigo.contains(filtro, true) }.forEach { producto ->
@@ -42,22 +45,33 @@ fun PantallaStockJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaVie
                         Text("${producto.codigo} · ${producto.categoria}", style = MaterialTheme.typography.bodySmall)
                         EstadoCatalogoProducto(producto, stockEnUbicacion = n)
                         val precio = precios.firstOrNull { it.productoId == producto.id }?.precioClp
-                        Text("Precio venta: " + (precio?.let { "$" +
+                        Text(
+                            "Precio venta: " + (precio?.let { "$" +
                             java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(it) + " CLP" }
-                            ?: "Sin configurar"), style = MaterialTheme.typography.bodySmall)
+                            ?: "Sin configurar"),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     EtiquetaEstado("$n unidades", warning = n <= minimo)
                 }
-                if (n <= minimo) Text("${if (n == 0 || n <= minimo / 2) "Stock crítico" else "Stock bajo"} · mínimo $minimo",
-                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (n <= minimo) Text(
+                    "${if (n == 0 || n <= minimo / 2) "Stock crítico" else "Stock bajo"} · mínimo $minimo",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
                 diferencias.firstOrNull { it.productoId == producto.id }?.let { d ->
-                    Text("Diferencia: total ${d.stockGeneral} · ubicaciones ${d.stockUbicaciones}",
-                        color = MaterialTheme.colorScheme.error)
+                    Text(
+                        "Diferencia: total ${d.stockGeneral} · ubicaciones ${d.stockUbicaciones}",
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
                 stockUbicado.filter { it.productoId == producto.id && it.cantidad > 0 }.forEach { e ->
                     val u = ubicaciones.firstOrNull { it.id == e.posicionId }
-                    Text("${u?.let { rutaTienda(it, ubicaciones) } ?: "Ubicación ${e.posicionId}"} · ${e.cantidad} unidades" +
-                        if (u?.activa == false) " · inactiva" else "", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${u?.let { rutaTienda(it, ubicaciones) } ?: "Ubicación ${e.posicionId}"} · ${e.cantidad} unidades" +
+                        if (u?.activa == false) " · inactiva" else "",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

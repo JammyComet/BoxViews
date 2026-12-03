@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Registro de salidas de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RemoveShoppingCart
@@ -14,7 +15,6 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // Muestra la pantalla de salidas tienda.
 @Composable
 fun PantallaSalidasTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
     val sid = tienda.tiendaActiva?.id ?: return
     // Datos observados por esta pantalla.
     val productos by base.productos.collectAsState(initial = emptyList())
@@ -31,28 +31,58 @@ fun PantallaSalidasTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewM
     var motivo by remember(sid) { mutableStateOf("") }
     var mensaje by remember(sid) { mutableStateOf("") }
     var ocupado by remember(sid) { mutableStateOf(false) }
+    var errorOperacion by remember(sid) { mutableStateOf(false) }
     val opciones = saldos.filter { it.productoId == productoId && it.cantidad > 0 }
         .mapNotNull { saldo -> posiciones.firstOrNull { it.id == saldo.posicionId && it.tipo != "SECCION" }
             ?.takeIf { !bloqueandoEstantes || it.tipo == "RECEPCION" }
             ?.let { pos -> pos.id to "${rutaTienda(pos, posiciones)} · ${saldo.cantidad} unidades" } }
     val disponible = saldos.firstOrNull { it.productoId == productoId && it.posicionId == posicionId }?.cantidad ?: 0
+    val errorCantidad = if (productoId != null && posicionId != null) {
+        tienda.errorCantidadSalida(cantidad, disponible)
+    } else null
+    val errorMotivo = if (motivo.isNotBlank() && motivo.trim().length < 5) {
+        "Ingresa al menos 5 caracteres"
+    } else null
     ColumnaOperador {
         TituloSeccion("OPERACIONES", "Salida de mercadería", "Ventas, mermas y retiros registrados")
         if (bloqueandoEstantes) Text("Inventario activo · Salidas desde recepción",
             color = MaterialTheme.colorScheme.error)
         TarjetaPanel {
             SelectorSimple("Producto", productos.map { it.id to "${it.codigo} · ${it.nombre}" }, productoId) {
-                productoId = it; posicionId = null; mensaje = ""
+                productoId = it;
+                posicionId = null;
+                mensaje = ""
             }
-            SelectorSimple("Ubicación de origen", opciones, posicionId) { posicionId = it; mensaje = "" }
+            SelectorSimple("Ubicación de origen", opciones, posicionId) {
+                posicionId = it;
+                mensaje = ""
+            }
             Text("Disponible en la ubicación: $disponible unidades", style = MaterialTheme.typography.bodySmall)
-            SelectorSimple("Tipo de salida", listOf(1L to "Venta", 2L to "Merma", 3L to "Retiro"),
-                when (tipo) { "MERMA" -> 2L; "RETIRO" -> 3L; else -> 1L }) {
+            SelectorSimple(
+                "Tipo de salida",
+                listOf(1L to "Venta", 2L to "Merma", 3L to "Retiro"),
+                when (tipo) { "MERMA" -> 2L; "RETIRO" -> 3L; else -> 1L }
+            ) {
                 tipo = when (it) { 2L -> "MERMA"; 3L -> "RETIRO"; else -> "VENTA" }
             }
-            CampoFormulario("Cantidad", cantidad, { if (it.isEmpty() || (it.all(Char::isDigit) && it.length <= 6)) cantidad = it },
-                keyboardType = KeyboardType.Number)
-            CampoFormulario("Motivo o referencia", motivo, { motivo = it.take(250) })
+            CampoFormulario(
+                "Cantidad",
+                cantidad,
+                {
+                    if (it.isEmpty() || (it.all(Char::isDigit) && it.length <= 6)) {
+                        cantidad = it
+                        mensaje = ""
+                    }
+                },
+                error = errorCantidad,
+                keyboardType = KeyboardType.Number
+            )
+            CampoFormulario(
+                "Motivo o referencia",
+                motivo,
+                { motivo = it.take(250); mensaje = "" },
+                error = errorMotivo
+            )
             val unidades = cantidad.toIntOrNull() ?: 0
             val precioVenta = precios.firstOrNull { it.productoId == productoId }?.precioClp
             if (tipo == "VENTA") {
@@ -62,17 +92,33 @@ fun PantallaSalidasTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewM
                     Text("Total automático: $" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(total) + " CLP")
                 }
             }
-            BotonAccion("Registrar salida", icon = Icons.Default.RemoveShoppingCart,
+            BotonAccion(
+                "Registrar salida",
+                icon = Icons.Default.RemoveShoppingCart,
                 enabled = !ocupado && (tipo != "VENTA" || precioVenta != null) && productoId != null && posicionId != null &&
                     (!bloqueandoEstantes || posiciones.any { it.id == posicionId && it.tipo == "RECEPCION" }) &&
-                    opciones.any { it.first == posicionId } && unidades in 1..disponible && motivo.trim().length >= 5, onClick = {
+                    opciones.any { it.first == posicionId } && unidades in 1..disponible &&
+                    errorCantidad == null && motivo.trim().length >= 5,
+                onClick = {
                     ocupado = true
-                    tienda.registrarSalidaTienda(base.sesion, productoId!!, posicionId!!, unidades, tipo, motivo) { ok, msg -> avisarOperacion(ok, msg);
-                        ocupado = false; mensaje = msg
-                        if (ok) { cantidad = ""; motivo = "" }
+                    tienda.registrarSalidaTienda(base.sesion, productoId!!, posicionId!!, unidades, tipo, motivo) { ok, msg ->
+                        ocupado = false;
+                        mensaje = msg
+                        errorOperacion = !ok
+                        if (ok) {
+                            cantidad = "";
+                            motivo = ""
+                        }
                     }
-                })
-            if (mensaje.isNotBlank()) Text(mensaje)
+                }
+            )
+            if (mensaje.isNotBlank()) {
+                Text(
+                    mensaje,
+                    color = if (errorOperacion) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }

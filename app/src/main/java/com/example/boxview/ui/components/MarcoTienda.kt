@@ -15,9 +15,15 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // menu de navegacion de tienda
 // Construye el menú y marco del perfil marco tienda.
 @Composable
-fun MarcoTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel, ruta: String,
-                ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
-    if (vm.sesion?.rol != "TRABAJADOR_TIENDA" || tiendaVm.tiendaActiva == null || tiendaVm.tiendaActiva?.id != vm.sucursalSesion) {
+fun MarcoTienda(
+    vm: OperadorViewModel,
+    tiendaVm: TrabajadorTiendaViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
+    if (vm.sesion?.rol != "TRABAJADOR_TIENDA" || tiendaVm.tiendaActiva == null) {
         AccesoNoDisponible(cerrar)
         return
     }
@@ -26,7 +32,6 @@ fun MarcoTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel, ruta
     val sedeId = tiendaVm.tiendaActiva!!.id
     val acceso by remember(uid, sedeId) { vm.permisoTiendaActivo(uid, sedeId, "TRABAJADOR_TIENDA") }
         .collectAsState(initial = -1)
-    if (!PermisoRol(acceso, cerrar)) return
     val opciones = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.TiendaInicio.ruta, Icons.Default.Home),
@@ -40,10 +45,21 @@ fun MarcoTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel, ruta
         )
     }
     val barra = remember { opciones.filter { it.ruta !in listOf(
-        Destinos.TiendaTraslados.ruta, Destinos.TiendaSalidas.ruta, Destinos.TiendaInventarios.ruta) } }
-    MenuRol("BoxView · Trabajador de tienda", ruta, opciones, ir, cerrar, contenido,
-        barra = barra, seleccionada = { destino ->
+        Destinos.TiendaTraslados.ruta,
+        Destinos.TiendaSalidas.ruta,
+        Destinos.TiendaInventarios.ruta
+    ) } }
+    MenuRol(
+        "BoxView · Trabajador de tienda",
+        ruta,
+        opciones,
+        ir,
+        cerrar,
+        contenido = { if (PermisoRol(acceso, cerrar)) contenido() },
+        barra = barra,
+        seleccionada = { destino ->
             destino == ruta || (ruta == Destinos.TiendaDetalle.ruta && destino == Destinos.TiendaRecepciones.ruta) ||
                 (ruta == Destinos.TiendaTraslados.ruta && destino == Destinos.TiendaStock.ruta)
-        })
+        }
+    )
 }

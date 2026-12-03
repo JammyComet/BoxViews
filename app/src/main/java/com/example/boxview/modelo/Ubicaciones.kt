@@ -2,7 +2,9 @@ package com.example.boxview.modelo
 
 // Modelo: Convierte ubicaciones en nombres y rutas legibles.
 // etiquetas de ubicaciones
-fun Posicion.etiqueta(): String = nombre.ifBlank { codigo }
+fun Posicion.etiqueta(): String =
+    nombre.ifBlank { codigo }
+
 fun PosicionTienda.etiqueta(): String = nombre.ifBlank { codigo }
 
 fun rutaBodega(posicion: Posicion, posiciones: List<Posicion>): String {

@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Detalle y movimientos de cajas de bodega.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -20,12 +21,16 @@ import com.example.boxview.viewmodel.OperadorViewModel
 import kotlinx.coroutines.flow.map
 
 // productos por estante
-private data class FilaPreparacion(val id: Int, val detalleId: Long, val posicionId: Long?, val cantidad: String)
+private data class FilaPreparacion(
+    val id: Int,
+    val detalleId: Long,
+    val posicionId: Long?,
+    val cantidad: String
+)
 
 // Muestra la pantalla de detalle caja.
 @Composable
 fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
-    val avisarOperacion = recordarAvisoOperacion()
     // Datos observados por esta pantalla.
     val caja by remember(vm.cajaActivaId) { vm.cajaActiva() }.collectAsState(initial = null)
     val detalles by remember(vm.cajaActivaId) { vm.detallesCajaActiva() }.collectAsState(initial = emptyList())
@@ -101,26 +106,38 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
         val actual = caja!!
         // Un acceso directo al detalle no permite comprobar una caja sin registrar su llegada.
         if (ingreso && actual.estado !in listOf("EN_REVISION", "RECIBIDA", "CON_DIFERENCIA")) {
-            TituloSeccion("RECEPCIÓN DE CAJA", "Llegada pendiente",
-                "Primero registra el QR o código de la caja desde Ingresos pendientes")
+            TituloSeccion(
+                "RECEPCIÓN DE CAJA",
+                "Llegada pendiente",
+                "Primero registra el QR o código de la caja desde Ingresos pendientes"
+            )
             return@ColumnaOperador
         }
-        TituloSeccion(if (ingreso) "RECEPCIÓN DE CAJA" else "ORDEN DE JEFATURA", actual.codigo,
-            if (ingreso) "Verifica las cantidades físicas" else "Prepara las unidades solicitadas")
+        TituloSeccion(
+            if (ingreso) "RECEPCIÓN DE CAJA" else "ORDEN DE JEFATURA",
+            actual.codigo,
+            if (ingreso) "Verifica las cantidades físicas" else "Prepara las unidades solicitadas"
+        )
         if (ingreso && animEntrada) {
             AnimacionCajaEntrada { animEntrada = false }
             return@ColumnaOperador
         }
         if (animSalida) {
-            AnimacionCajaSalida { animSalida = false; alDespachar() }
+            AnimacionCajaSalida {
+                animSalida = false;
+                alDespachar()
+            }
             return@ColumnaOperador
         }
         TarjetaPanel {
             Text("Origen: ${actual.origen}", fontWeight = FontWeight.Bold)
-            Text("Destino: ${if (ingreso) vm.bodegaActiva?.nombre.orEmpty() else tiendas.find { it.id == actual.sucursalDestinoId }?.nombre ?: "Tienda no identificada"}",
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Destino: ${if (ingreso) vm.bodegaActiva?.nombre.orEmpty() else tiendas.find { it.id == actual.sucursalDestinoId }?.nombre ?: "Tienda no identificada"}",
+                style = MaterialTheme.typography.bodySmall
+            )
             if (!ingreso) Text("Solicitada por: ${actual.solicitadoPor}", style = MaterialTheme.typography.bodySmall)
-            EtiquetaEstado(when (actual.estado) {
+            EtiquetaEstado(
+                when (actual.estado) {
                 "ORDEN_ASIGNADA" -> "Por preparar"
                 "PENDIENTE_REVISION" -> "Esperando revisión"
                 "EN_TRANSITO" -> "En tránsito"
@@ -128,8 +145,10 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                 "RECIBIDA" -> if (ingreso) "Recibida" else "Llegó a tienda"
                 "CON_DIFERENCIA" -> if (ingreso) "Recibida con diferencia" else "Llegó a tienda"
                 else -> "Caja esperada"
-            }, warning = actual.estado in listOf("ORDEN_ASIGNADA", "PENDIENTE_REVISION"),
-                success = actual.estado in listOf("EN_TRANSITO", "RECIBIDA"))
+            },
+                warning = actual.estado in listOf("ORDEN_ASIGNADA", "PENDIENTE_REVISION"),
+                success = actual.estado in listOf("EN_TRANSITO", "RECIBIDA")
+            )
         }
         if (!ingreso && !consulta && actual.estado in listOf("EN_TRANSITO", "EN_REVISION", "RECIBIDA", "CON_DIFERENCIA")) {
             TarjetaPanel { Text("Salida registrada correctamente") }
@@ -138,9 +157,12 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
         if (consulta) {
             TarjetaPanel {
                 Text("Etiqueta QR de la caja", fontWeight = FontWeight.Bold)
-                CodigoQrCaja(actual.codigo)
-                EtiquetaCajaDescargable(actual, detalles, productos,
-                    destino = tiendas.firstOrNull { it.id == actual.sucursalDestinoId }?.nombre ?: "Tienda de destino")
+                EtiquetaCajaDescargable(
+                    actual,
+                    detalles,
+                    productos,
+                    destino = tiendas.firstOrNull { it.id == actual.sucursalDestinoId }?.nombre ?: "Tienda de destino"
+                )
                 detalles.forEach { d ->
                     val producto = productos.firstOrNull { it.id == d.productoId }
                     Text("${producto?.codigo ?: d.productoId} · ${producto?.nombre ?: "Producto"}: ${d.cantidadEsperada} unidades")
@@ -164,31 +186,59 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                     Text("Código: $codigo", style = MaterialTheme.typography.bodyMedium)
                     Text("Solicitadas: ${d.cantidadEsperada} unidades")
                     if (ingreso && producto?.pendienteCatalogo == true) {
-                        Text("PRODUCTO NUEVO · pendiente de alta en catálogo",
-                            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(
+                            "PRODUCTO NUEVO · pendiente de alta en catálogo",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
                         if (producto.qrVinculado.isNullOrBlank())
-                            Text("El jefe de bodega debe vincular un QR desde Etiquetas QR antes de confirmar esta recepción.",
-                                color = MaterialTheme.colorScheme.error)
-                        else Text("QR asociado. El producto aparecerá en catálogo al confirmar las unidades recibidas.",
-                            style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "El jefe de bodega debe vincular un QR desde Etiquetas QR antes de confirmar esta recepción.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        else Text(
+                            "QR asociado. El producto aparecerá en catálogo al confirmar las unidades recibidas.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     if (ingreso) {
                         val sugeridas = posiciones.sortedWith(compareByDescending<com.example.boxview.modelo.Posicion> {
                             it.codigo.endsWith("· ${producto?.categoria.orEmpty()}")
                         }.thenBy { it.codigo })
-                        Text("Sección de referencia: ${producto?.categoria.orEmpty()}",
-                            style = MaterialTheme.typography.bodySmall)
-                        if (inventarioMensual) Text("Destino: Zona de recepción",
-                            color = MaterialTheme.colorScheme.primary)
-                        else SelectorSimple("Posición de ingreso", sugeridas.map { it.id to it.codigo },
-                            ubicaciones[d.id]) { ubicaciones[d.id] = it; mensaje = "" }
-                        CampoFormulario("Unidades recibidas", cantidades[d.id] ?: "0", {
-                            cantidades[d.id] = it; mensaje = ""
-                        }, keyboardType = KeyboardType.Number)
+                        Text(
+                            "Sección de referencia: ${producto?.categoria.orEmpty()}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (inventarioMensual) Text(
+                            "Destino: Zona de recepción",
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        else SelectorSimple(
+                            "Posición de ingreso",
+                            sugeridas.map { it.id to it.codigo },
+                            ubicaciones[d.id]
+                        ) {
+                                ubicaciones[d.id] = it;
+                                mensaje = ""
+                            }
+                        CampoFormulario(
+                            "Unidades recibidas",
+                            cantidades[d.id] ?: "0",
+                            {
+                                cantidades[d.id] = it;
+                            mensaje = ""
+                        },
+                            keyboardType = KeyboardType.Number
+                        )
                         var leyendo by remember { mutableStateOf(false) }
                         var errorLectura by remember { mutableStateOf("") }
-                        BotonAccion(if (leyendo) "Cerrar lector" else "Escanear una unidad", outlined = true,
-                            icon = Icons.Default.QrCodeScanner, enabled = !guardando, onClick = { leyendo = !leyendo })
+                        BotonAccion(
+                            if (leyendo) "Cerrar lector" else "Escanear una unidad",
+                            outlined = true,
+                            icon = Icons.Default.QrCodeScanner,
+                            enabled = !guardando,
+                            onClick = { leyendo = !leyendo }
+                        )
                         if (leyendo) ModalEscaner("Escanear producto recibido", cerrar = { leyendo = false }) { codigoQr ->
                             leyendo = false
                             if (com.example.boxview.viewmodel.coincideQrVinculado(codigoQr, producto?.qrVinculado)) {
@@ -206,11 +256,16 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                         } else {
                             Text("Stock total en bodega: $stockTotal unidades", fontWeight = FontWeight.SemiBold)
                         }
-                        Text("Reservadas para otras órdenes: $ocupadoOtras · Libres para esta orden: $disponibleBodega",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Reservadas para otras órdenes: $ocupadoOtras · Libres para esta orden: $disponibleBodega",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         if (disponibleBodega < d.cantidadEsperada) {
-                            Text("No hay suficientes unidades libres para completar esta orden.",
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "No hay suficientes unidades libres para completar esta orden.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         Text("Retirar desde los estantes:", fontWeight = FontWeight.SemiBold)
                         val filas = filasSalida.filter { it.detalleId == d.id }
@@ -219,9 +274,13 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                                 val estantesConStock = posiciones.filter { pos ->
                                     pos.tipo != "SECCION" && (stockEn(d.productoId, pos.id) > 0 || pos.id == fila.posicionId)
                                 }
-                                SelectorSimple("Estante de origen", estantesConStock.map { pos ->
+                                SelectorSimple(
+                                    "Estante de origen",
+                                    estantesConStock.map { pos ->
                                     pos.id to "${rutaBodega(pos, posiciones)} · ${stockEn(d.productoId, pos.id)} uds. (${libreEn(d.productoId, pos.id)} libres)"
-                                }, fila.posicionId) { pos ->
+                                },
+                                    fila.posicionId
+                                ) { pos ->
                                     val i = filasSalida.indexOfFirst { it.id == fila.id }
                                     if (i >= 0) filasSalida[i] = filasSalida[i].copy(posicionId = pos)
                                     mensaje = ""
@@ -229,19 +288,30 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                                 fila.posicionId?.let { pid ->
                                     val fisicas = stockEn(d.productoId, pid)
                                     val otras = reservadoOtros(d.productoId, pid)
-                                    Text("En este estante: $fisicas · Reservadas por otras órdenes: $otras · Disponibles: ${libreEn(d.productoId, pid)}",
-                                        style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "En este estante: $fisicas · Reservadas por otras órdenes: $otras · Disponibles: ${libreEn(d.productoId, pid)}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
-                                CampoFormulario("Unidades de este estante", fila.cantidad, { valor ->
-                                    val i = filasSalida.indexOfFirst { it.id == fila.id }
+                                CampoFormulario(
+                                    "Unidades de este estante",
+                                    fila.cantidad,
+                                    { valor ->
+                                        val i = filasSalida.indexOfFirst { it.id == fila.id }
                                     if (i >= 0) filasSalida[i] = filasSalida[i].copy(cantidad = valor)
                                     mensaje = ""
-                                }, keyboardType = KeyboardType.Number)
+                                },
+                                    keyboardType = KeyboardType.Number
+                                )
                                 var leyendo by remember { mutableStateOf(false) }
                                 var errorLectura by remember { mutableStateOf("") }
-                                BotonAccion(if (leyendo) "Cerrar lector" else "Escanear una unidad", outlined = true,
-                                    icon = Icons.Default.QrCodeScanner, enabled = !guardando && fila.posicionId != null,
-                                    onClick = { leyendo = !leyendo })
+                                BotonAccion(
+                                    if (leyendo) "Cerrar lector" else "Escanear una unidad",
+                                    outlined = true,
+                                    icon = Icons.Default.QrCodeScanner,
+                                    enabled = !guardando && fila.posicionId != null,
+                                    onClick = { leyendo = !leyendo }
+                                )
                                 if (leyendo) ModalEscaner("Escanear producto para despacho", cerrar = { leyendo = false }) { qr ->
                                     leyendo = false
                                     if (com.example.boxview.viewmodel.coincideQrVinculado(qr, producto?.qrVinculado)) {
@@ -258,18 +328,27 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                                 if (errorLectura.isNotBlank()) Text(errorLectura, color = MaterialTheme.colorScheme.error)
                                 val pedidas = fila.cantidad.toIntOrNull() ?: 0
                                 if (fila.posicionId != null && pedidas > libreEn(d.productoId, fila.posicionId)) {
-                                    Text("Cantidad supera las unidades disponibles de este estante.",
-                                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "Cantidad supera las unidades disponibles de este estante.",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
-                                if (filas.size > 1) TextButton(enabled = !guardando, onClick = {
+                                if (filas.size > 1) TextButton(
+                                    enabled = !guardando,
+                                    onClick = {
                                     filasSalida.removeAll { it.id == fila.id }
-                                }) { Text("Quitar estante") }
+                                }
+                                ) { Text("Quitar estante") }
                             }
                         }
                         Text("Preparadas: ${filas.sumOf { it.cantidad.toIntOrNull() ?: 0 }} / ${d.cantidadEsperada}")
-                        TextButton(enabled = !guardando, onClick = {
+                        TextButton(
+                            enabled = !guardando,
+                            onClick = {
                             filasSalida.add(FilaPreparacion(siguienteFila++, d.id, null, "0"))
-                        }) { Text("Añadir otro estante") }
+                        }
+                        ) { Text("Añadir otro estante") }
                     }
                 }
             }
@@ -305,46 +384,71 @@ fun PantallaDetalleCaja(vm: OperadorViewModel, alDespachar: () -> Unit) {
                 Text("Solicitadas: $esperado · Verificadas: $suma", fontWeight = FontWeight.Bold)
                 if (ingreso && suma != esperado) EtiquetaEstado("Hay diferencias por registrar", warning = true)
                 if (ingreso && !nuevosConQr)
-                    Text("Hay un producto nuevo sin QR vinculado o sin unidades recibidas. " +
+                    Text(
+                        "Hay un producto nuevo sin QR vinculado o sin unidades recibidas. " +
                         "Puedes guardar el avance, pero no confirmar todavía.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 if (ingreso) Row {
                     Checkbox(checked = declaracion, onCheckedChange = { declaracion = it })
                     Text("He comprobado físicamente las cantidades", Modifier.padding(top = 12.dp))
                 }
                 if (mensaje.isNotBlank()) Text(mensaje, color = MaterialTheme.colorScheme.primary)
-                BotonAccion("Guardar avance", cargando = guardando, outlined = true, enabled = !guardando && validas,
-                    icon = Icons.Default.Save, onClick = {
+                BotonAccion(
+                    "Guardar avance",
+                    outlined = true,
+                    enabled = !guardando && validas,
+                    icon = Icons.Default.Save,
+                    onClick = {
                         guardando = true
                         if (ingreso) vm.guardarAvanceCaja(
-                            detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) }, (if (ingreso && inventarioMensual && posicionRecepcion != null)
+                            detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) },
+                            (if (ingreso && inventarioMensual && posicionRecepcion != null)
                                 detalles.associate { it.id to posicionRecepcion.id } else ubicaciones.toMap())
-                        ) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); mensaje = msg; guardando = false }
-                        else vm.guardarAvanceSalida(registrosSalida()) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); mensaje = msg; guardando = false }
-                    })
-                BotonAccion(if (ingreso) "Confirmar recepción" else "Finalizar preparación",
+                        ) { _, msg ->
+                            mensaje = msg;
+                            guardando = false
+                        }
+                        else vm.guardarAvanceSalida(registrosSalida()) { _, msg ->
+                            mensaje = msg;
+                            guardando = false
+                        }
+                    }
+                )
+                BotonAccion(
+                    if (ingreso) "Confirmar recepción" else "Finalizar preparación",
                     enabled = !guardando && validas && (if (ingreso) declaracion && nuevosConQr else todoPreparado),
-                    onClick = { confirmar = true })
+                    onClick = { confirmar = true }
+                )
             }
-            if (confirmar) AlertDialog(onDismissRequest = { confirmar = false },
+            if (confirmar) AlertDialog(
+                onDismissRequest = { confirmar = false },
                 title = { Text(if (ingreso) "Confirmar lo recibido" else "Enviar a revisión") },
                 text = { Text(if (ingreso) "¿Confirmas las cantidades recibidas? Las diferencias se registrarán como incidencias."
                     else "¿Enviar esta preparación para revisión de jefatura?") },
-                confirmButton = { TextButton(enabled = !guardando, onClick = {
-                    confirmar = false
+                confirmButton = { TextButton(
+                    enabled = !guardando,
+                    onClick = {
+                        confirmar = false
                     guardando = true
                     if (ingreso) vm.confirmarCaja(
-                        detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) }, (if (ingreso && inventarioMensual && posicionRecepcion != null)
+                        detalles.associate { it.id to (cantidades[it.id]?.toIntOrNull() ?: 0) },
+                        (if (ingreso && inventarioMensual && posicionRecepcion != null)
                                 detalles.associate { it.id to posicionRecepcion.id } else ubicaciones.toMap())
-                    ) { ok, msg -> avisarOperacion(ok, msg);
-                        guardando = false; mensaje = msg
+                    ) { ok, msg ->
+                        guardando = false;
+                        mensaje = msg
                         if (ok) terminado = true
-                    } else vm.confirmarSalida(registrosSalida()) { ok, msg -> avisarOperacion(ok, msg);
-                        guardando = false; mensaje = msg
+                    } else vm.confirmarSalida(registrosSalida()) { ok, msg ->
+                        guardando = false;
+                        mensaje = msg
                         if (ok) alDespachar()
                     }
-                }) { Text("Confirmar") } },
-                dismissButton = { TextButton(enabled = !guardando, onClick = { confirmar = false }) { Text("Cancelar") } })
+                }
+                ) { Text("Confirmar") } },
+                dismissButton = { TextButton(enabled = !guardando, onClick = { confirmar = false }) { Text("Cancelar") } }
+            )
         }
     }
 }

@@ -13,9 +13,14 @@ import com.example.boxview.viewmodel.OperadorViewModel
 
 // Construye el menú y marco del perfil marco jefe.
 @Composable
-fun MarcoJefe(vm: OperadorViewModel, ruta: String, ir: (String) -> Unit,
-              cerrar: () -> Unit, contenido: @Composable () -> Unit) {
-    if (vm.sesion?.rol != "JEFE_BODEGA" || vm.bodegaActiva == null || vm.bodegaActiva?.sucursalId != vm.sucursalSesion) {
+fun MarcoJefe(
+    vm: OperadorViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
+    if (vm.sesion?.rol != "JEFE_BODEGA" || vm.bodegaActiva == null) {
         AccesoNoDisponible(cerrar)
         return
     }
@@ -24,7 +29,6 @@ fun MarcoJefe(vm: OperadorViewModel, ruta: String, ir: (String) -> Unit,
     val sedeId = vm.bodegaActiva!!.id
     val acceso by remember(uid, sedeId) { vm.permisoBodegaActivo(uid, sedeId, "JEFE_BODEGA") }
         .collectAsState(initial = -1)
-    if (!PermisoRol(acceso, cerrar)) return
     val opciones = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.JefeInicio.ruta, Icons.Default.Home),
@@ -42,6 +46,14 @@ fun MarcoJefe(vm: OperadorViewModel, ruta: String, ir: (String) -> Unit,
             EntradaMenu("Equipo y permisos", Destinos.JefeEquipo.ruta, Icons.Default.Group)
         )
     }
-    MenuRol("BoxView · Jefe de bodega", ruta, opciones, ir, cerrar, contenido,
-        adicionales = gestion, tituloAdicional = "Gestión")
+    MenuRol(
+        "BoxView · Jefe de bodega",
+        ruta,
+        opciones,
+        ir,
+        cerrar,
+        contenido = { if (PermisoRol(acceso, cerrar)) contenido() },
+        adicionales = gestion,
+        tituloAdicional = "Gestión"
+    )
 }

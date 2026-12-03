@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Panel, stock y perfil del operador.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.Image
@@ -24,42 +25,69 @@ import com.example.boxview.viewmodel.OperadorViewModel
 @Composable
 fun PantallaInicioOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
     // Datos observados por esta pantalla.
-    val sid = vm.sucursalSesion ?: return
-    val consultaStock = recordarConsultaServidor(sid) { vm.stockServidor(sid) }
+    val existencias by remember(vm.bodegaActiva?.id) { vm.existencias() }.collectAsState(initial = emptyList())
     val periodo by remember(vm.bodegaActiva?.id, vm.sesion?.id) { vm.periodoInventario() }.collectAsState(initial = null)
     val envios by remember(vm.bodegaActiva?.id, vm.sesion?.id) { vm.ordenesSalida() }.collectAsState(initial = emptyList())
     val cajasIngreso by remember(vm.bodegaActiva?.id) { vm.cajasIngreso() }.collectAsState(initial = emptyList())
     ColumnaOperador {
-        TituloSeccion("OPERADOR DE BODEGA", "¡Hola, ${vm.sesion?.nombre?.substringBefore(' ') ?: ""}!",
-            "${vm.bodegaActiva?.nombre ?: ""} · Operaciones de bodega")
+        TituloSeccion(
+            "OPERADOR DE BODEGA",
+            "¡Hola, ${vm.sesion?.nombre?.substringBefore(' ') ?: ""}!",
+            "${vm.bodegaActiva?.nombre ?: ""} · Operaciones de bodega"
+        )
         TarjetaPanel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Panel de operaciones", style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold)
+                    Text(
+                        "Panel de operaciones",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Image(painterResource(R.drawable.mascota_saludando), null, Modifier.size(83.dp))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            TarjetaResumen("Unidades oficiales", consultaStock.datos?.existencias?.filter { it.tipoUbicacion == "BODEGA" && it.ubicacionId == vm.bodegaActiva?.id }?.sumOf { it.cantidad.toLong() }?.toString() ?: "—", Modifier.weight(1f), Icons.Default.Inventory2)
-            TarjetaResumen("Inventario", if (periodo?.estado == "ABIERTO") "Activo" else "—", Modifier.weight(1f), Icons.Default.FactCheck)
+            TarjetaResumen("Unidades", existencias.sumOf { it.cantidad }.toString(), Modifier.weight(1f), Icons.Default.Inventory2)
+            TarjetaResumen("Inventario", if (periodo?.estado == "ABIERTA") "Activo" else "—", Modifier.weight(1f), Icons.Default.FactCheck)
         }
-        if (consultaStock.error.isNotBlank()) EstadoConsultaServidor(consultaStock)
-        Text("Traslados internos, salidas y conteos aún usan registros locales.", style = MaterialTheme.typography.bodySmall)
         TituloSeccion("ACCESOS RÁPIDOS", "¿Qué necesitas hacer?")
-        FilaOpcion("Ver existencias", "Consultar existencias confirmadas", Icons.Default.Inventory2,
-            onClick = { ir(Destinos.Stock.ruta) })
-        FilaOpcion("Mover entre estantes", "Traslado interno dentro de la bodega", Icons.Default.SwapHoriz,
-            onClick = { ir(Destinos.Movimientos.ruta) })
-        FilaOpcion("Ingresos pendientes", "Escanear caja y verificar su contenido", Icons.Default.MoveToInbox,
-            onClick = { ir(Destinos.Ingresos.ruta) })
-        FilaOpcion("Salidas pendientes", "Preparar órdenes asignadas por el jefe de bodega", Icons.Default.LocalShipping,
-            onClick = { ir(Destinos.Preparacion.ruta) })
-        FilaOpcion("Inventario mensual", "Escanear y registrar productos del período abierto", Icons.Default.FactCheck,
-            onClick = { ir(Destinos.Inventario.ruta) })
-        FilaOpcion("Escanear producto", "Cámara o código manual", Icons.Default.QrCodeScanner,
-            onClick = { ir(Destinos.Escaner.ruta) })
+        FilaOpcion(
+            "Ver existencias",
+            "Buscar ropa y localizar pasillos y estantes",
+            Icons.Default.Inventory2,
+            onClick = { ir(Destinos.Stock.ruta) }
+        )
+        FilaOpcion(
+            "Mover entre estantes",
+            "Traslado interno dentro de la bodega",
+            Icons.Default.SwapHoriz,
+            onClick = { ir(Destinos.Movimientos.ruta) }
+        )
+        FilaOpcion(
+            "Ingresos pendientes",
+            "Escanear caja y verificar su contenido",
+            Icons.Default.MoveToInbox,
+            onClick = { ir(Destinos.Ingresos.ruta) }
+        )
+        FilaOpcion(
+            "Salidas pendientes",
+            "Preparar órdenes asignadas por el jefe de bodega",
+            Icons.Default.LocalShipping,
+            onClick = { ir(Destinos.Preparacion.ruta) }
+        )
+        FilaOpcion(
+            "Inventario mensual",
+            "Escanear y registrar productos del período abierto",
+            Icons.Default.FactCheck,
+            onClick = { ir(Destinos.Inventario.ruta) }
+        )
+        FilaOpcion(
+            "Escanear producto",
+            "Cámara o código manual",
+            Icons.Default.QrCodeScanner,
+            onClick = { ir(Destinos.Escaner.ruta) }
+        )
         if (envios.isNotEmpty())
             EtiquetaEstado("Órdenes por preparar: ${envios.size}", warning = true)
         if (cajasIngreso.isNotEmpty())
@@ -100,8 +128,10 @@ fun PantallaStockOperador(vm: OperadorViewModel, ir: (String) -> Unit) {
                 Text("Total en esta bodega: $total unidades", color = MaterialTheme.colorScheme.primary)
                 if (filas.isEmpty()) Text("Sin existencias en esta bodega", style = MaterialTheme.typography.bodySmall)
                 filas.forEach { stock ->
-                    Text("${posiciones.find { it.id == stock.posicionId }?.let { rutaBodega(it, posiciones) } ?: "Posición"}: ${stock.cantidad}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${posiciones.find { it.id == stock.posicionId }?.let { rutaBodega(it, posiciones) } ?: "Posición"}: ${stock.cantidad}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 if (total <= (mapaMinimos[p.id] ?: p.minimo)) EtiquetaEstado(if (total == 0) "Agotado" else "Stock bajo", warning = true)
             }
@@ -148,16 +178,10 @@ fun PantallaHistorialOperador(vm: OperadorViewModel) {
 // Muestra la pantalla de perfil operador.
 @Composable
 fun PantallaPerfilOperador(vm: OperadorViewModel, ir: (String) -> Unit, cerrar: () -> Unit) {
+    val usuario = vm.sesion ?: return AccesoNoDisponible(cerrar)
     ColumnaOperador {
-        TituloSeccion("CUENTA", "Perfil", "Información de la sesión")
-        TarjetaPanel {
-            Text(vm.sesion?.nombre.orEmpty(), style = MaterialTheme.typography.titleLarge)
-            Text(vm.sesion?.correo.orEmpty())
-            EtiquetaEstado("Operador de bodega", success = true)
-            Text("Bodega activa: ${vm.bodegaActiva?.nombre.orEmpty()}")
-        }
-        BotonAccion("Cambiar bodega", outlined = true, icon = Icons.Default.Warehouse,
-            onClick = { ir(Destinos.Seleccion.ruta) })
-        BotonAccion("Cerrar sesión", onClick = cerrar)
+        TituloSeccion("MI CUENTA", "Perfil")
+        TarjetaPerfil(usuario, vm.bodegaActiva?.nombre)
+        AccionesPerfil(vm, cerrar, cambio = { ir(Destinos.Seleccion.ruta) }, textoCambio = "Cambiar bodega")
     }
 }

@@ -29,8 +29,11 @@ fun CodigoQrProducto(codigo: String) {
             Bitmap.createBitmap(pixeles, tamano, tamano, Bitmap.Config.ARGB_8888)
         }.getOrNull()
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         if (bitmap != null) {
             Image(bitmap.asImageBitmap(), contentDescription = "QR del producto $codigo",
                 modifier = Modifier.size(210.dp))

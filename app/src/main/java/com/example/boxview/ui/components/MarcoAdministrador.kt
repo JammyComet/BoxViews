@@ -15,17 +15,22 @@ import com.example.boxview.viewmodel.OperadorViewModel
 // navegacion de administracion
 // Construye el menú y marco del perfil marco administrador.
 @Composable
-fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, ruta: String,
-                       ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
+fun MarcoAdministrador(
+    base: OperadorViewModel,
+    admin: AdministradorViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
     val sesion = base.sesion
     val sede = admin.sucursalActiva
-    if (sesion?.rol != "ADMIN_SUCURSAL" || sede == null || sede.id != base.sucursalSesion) {
+    if (sesion?.rol != "ADMIN_SUCURSAL" || sede == null) {
         AccesoNoDisponible(cerrar)
         return
     }
     val acceso by remember(sesion.id, sede.id) { admin.permiso(sesion.id, sede.id) }
         .collectAsState(initial = -1)
-    if (!PermisoRol(acceso, cerrar)) return
     val principales = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.AdminInicio.ruta, Icons.Default.Home),
@@ -43,6 +48,6 @@ fun MarcoAdministrador(base: OperadorViewModel, admin: AdministradorViewModel, r
             EntradaMenu("Historial administrativo", Destinos.AdminHistorial.ruta, Icons.Default.History)
         )
     }
-    MenuRol("Administración · ${sede.nombre}", ruta, principales, ir, cerrar, contenido,
+    MenuRol("Administración · ${sede.nombre}", ruta, principales, ir, cerrar, { if (PermisoRol(acceso, cerrar)) contenido() },
         adicionales = adicionales)
 }

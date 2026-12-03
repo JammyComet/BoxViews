@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Panel y reportes financieros de gerencia.
 import com.example.boxview.mensajeErrorUsuario
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,36 +22,48 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private fun dineroClp(valor: Long) = "$" + NumberFormat.getIntegerInstance(Locale("es", "CL")).format(valor) + " CLP"
+
 // Muestra la pantalla de inicio financiero gerencia.
 @Composable
-fun PantallaInicioFinancieroGerencia(base: OperadorViewModel, vm: AbastecimientoExternoViewModel, ir: (String) -> Unit) {
+fun PantallaInicioFinancieroGerencia(
+    base: OperadorViewModel,
+    vm: AbastecimientoExternoViewModel,
+    ir: (String) -> Unit
+) {
     val uid = base.sesion?.id ?: return
     // Datos observados por esta pantalla.
-    val consulta = recordarConsultaServidor(uid) { base.solicitudesServidor(null) }
+    val resumen by remember(uid) { vm.resumenFinanciero(uid) }.collectAsState(initial = emptyList())
     val ventas by remember(uid) { vm.resumenVentas(uid) }.collectAsState(initial = emptyList())
+    val compras by remember { vm.solicitudesGerencia() }.collectAsState(initial = emptyList())
     ColumnaOperador {
-        TituloSeccion("GERENCIA", "Resumen financiero", "Compras de todas las sucursales")
-        EstadoConsultaServidor(consulta)
-        consulta.datos?.let { compras ->
-            fun total(estados: Set<String>) = compras.filter { it.estado in estados }.sumOf { s -> s.lineas.sumOf { it.cantidad.toLong() * (it.precioUnitarioCotizado ?: 0L) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TarjetaResumen("Compras autorizadas", dineroClp(total(setOf("APROBADA", "ENTREGA_PROGRAMADA", "RECIBIDA", "CON_DIFERENCIA"))), Modifier.weight(1f))
-                TarjetaResumen("Por aprobar", dineroClp(total(setOf("EN_GERENCIA"))), Modifier.weight(1f))
-            }
-            TarjetaPanel {
-                Text("Solicitudes por revisar: ${compras.count { it.estado == "EN_GERENCIA" }}")
-                Text("Entregas programadas: ${compras.count { it.estado == "ENTREGA_PROGRAMADA" }}")
-                Text("Recepciones finalizadas: ${compras.count { it.estado in setOf("RECIBIDA", "CON_DIFERENCIA") }}")
-            }
+        TituloSeccion("GERENCIA", "Resumen financiero", "Compras y ventas por sucursal")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TarjetaResumen("Aprobado", dineroClp(resumen.sumOf { it.totalAprobado }), Modifier.weight(1f))
+            TarjetaResumen("Recibido", dineroClp(resumen.sumOf { it.totalRecibido }), Modifier.weight(1f))
         }
-        TarjetaIndicadorExterno(base)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TarjetaResumen("Por aprobar", dineroClp(resumen.sumOf { it.totalPendiente }), Modifier.weight(1f))
+            TarjetaResumen("Solicitudes", compras.count { it.estado == "EN_GERENCIA" }.toString(), Modifier.weight(1f))
+        }
         TarjetaPanel {
-            Text("Ventas registradas localmente", fontWeight = FontWeight.Bold)
-            Text(dineroClp(ventas.sumOf { it.ingresoVentaClp }))
-            Text("El histórico local no se suma a las compras del servidor.", style = MaterialTheme.typography.bodySmall)
+            Text("Ingresos por ventas registradas: ${dineroClp(ventas.sumOf { it.ingresoVentaClp })}", fontWeight = FontWeight.Bold)
+            Text("${ventas.sumOf { it.ventasValoradas }} ventas con precio · ${ventas.sumOf { it.unidadesVendidas }} unidades")
+            if (ventas.any { it.ventasAnterioresSinValor > 0 }) Text(
+                "Ventas sin importe registrado: ${ventas.sumOf { it.ventasAnterioresSinValor }}.",
+                color = MaterialTheme.colorScheme.error
+            )
         }
+        if (resumen.any { it.solicitudesSinCotizacion > 0 }) Text(
+            "Solicitudes sin cotización: ${resumen.sumOf { it.solicitudesSinCotizacion }}.",
+            color = MaterialTheme.colorScheme.error
+        )
         BotonAccion("Revisar solicitudes", onClick = { ir(Destinos.GerenciaSolicitudes.ruta) })
-        BotonAccion("Informes financieros históricos (locales)", outlined = true, onClick = { ir(Destinos.GerenciaReportes.ruta) })
+        BotonAccion("Informes financieros", outlined = true, onClick = { ir(Destinos.GerenciaReportes.ruta) })
+        resumen.forEach { sede -> TarjetaPanel {
+            Text(sede.sucursal, fontWeight = FontWeight.Bold)
+            Text("Aprobado ${dineroClp(sede.totalAprobado)} · Recibido ${dineroClp(sede.totalRecibido)}")
+            Text("Pendiente de decisión ${dineroClp(sede.totalPendiente)}", style = MaterialTheme.typography.bodySmall)
+        } }
     }
 }
 
@@ -93,43 +106,96 @@ fun PantallaFinanzasGerencia(base: OperadorViewModel, vm: AbastecimientoExternoV
                     ))
                     pdf.barras("Ingresos por ventas según sucursal", ventasResumen.map { nombreSede(it.sucursalId) to it.ingresoVentaClp }, true)
                     pdf.barras("Compras aprobadas por sucursal", listado.map { it.sucursal to it.totalAprobado }, true)
-                    pdf.tabla("Consolidado por sucursal", listOf(
-                        ColumnaInforme("Sucursal", 2f), ColumnaInforme("Aprobado", 1.4f),
-                        ColumnaInforme("Recibido", 1.4f), ColumnaInforme("Pendiente", 1.4f)),
-                        listado.map { listOf(it.sucursal, pdf.moneda(it.totalAprobado), pdf.moneda(it.totalRecibido), pdf.moneda(it.totalPendiente)) })
-                    pdf.tabla("Actividad y control por sucursal", listOf(
-                        ColumnaInforme("Sucursal", 2f), ColumnaInforme("Recepciones", 1f),
-                        ColumnaInforme("Por aprobar", 1f), ColumnaInforme("Sin cotización", 1.2f),
-                        ColumnaInforme("Ventas (CLP)", 1.6f)),
-                        listado.map { s -> listOf(s.sucursal, s.recepcionesCompletadas.toString(),
-                            s.solicitudesPendientes.toString(), s.solicitudesSinCotizacion.toString(),
-                            pdf.moneda(ventasResumen.firstOrNull { it.sucursalId == s.sucursalId }?.ingresoVentaClp ?: 0L)) })
+                    pdf.tabla(
+                        "Consolidado por sucursal",
+                        listOf(
+                            ColumnaInforme("Sucursal", 2f),
+                            ColumnaInforme("Aprobado", 1.4f),
+                            ColumnaInforme("Recibido", 1.4f),
+                            ColumnaInforme("Pendiente", 1.4f)
+                        ),
+                        listado.map { listOf(
+                            it.sucursal,
+                            pdf.moneda(it.totalAprobado),
+                            pdf.moneda(it.totalRecibido),
+                            pdf.moneda(it.totalPendiente)
+                        ) }
+                    )
+                    pdf.tabla(
+                        "Actividad y control por sucursal",
+                        listOf(
+                            ColumnaInforme("Sucursal", 2f),
+                            ColumnaInforme("Recepciones", 1f),
+                            ColumnaInforme("Por aprobar", 1f),
+                            ColumnaInforme("Sin cotización", 1.2f),
+                            ColumnaInforme("Ventas (CLP)", 1.6f)
+                        ),
+                        listado.map { s -> listOf(
+                            s.sucursal,
+                            s.recepcionesCompletadas.toString(),
+                            s.solicitudesPendientes.toString(),
+                            s.solicitudesSinCotizacion.toString(),
+                            pdf.moneda(ventasResumen.firstOrNull { it.sucursalId == s.sucursalId }?.ingresoVentaClp ?: 0L)
+                        ) }
+                    )
                     val detalleVentas = ventasDetalle.filter { sucursalElegida == null || it.sucursalId == sucursalElegida }
-                    pdf.tabla("Ventas confirmadas - detalle", listOf(
-                        ColumnaInforme("Venta / fecha", 1.8f), ColumnaInforme("Sucursal", 1.8f),
-                        ColumnaInforme("Producto", 1f), ColumnaInforme("Unid.", .65f), ColumnaInforme("Total CLP", 1.5f)),
+                    pdf.tabla(
+                        "Ventas confirmadas - detalle",
+                        listOf(
+                            ColumnaInforme("Venta / fecha", 1.8f),
+                            ColumnaInforme("Sucursal", 1.8f),
+                            ColumnaInforme("Producto", 1f),
+                            ColumnaInforme("Unid.", .65f),
+                            ColumnaInforme("Total CLP", 1.5f)
+                        ),
                         detalleVentas.sortedByDescending { it.fecha }.map { v -> listOf(
                             "#${v.id} · ${java.text.SimpleDateFormat("dd/MM/yy", Locale("es", "CL")).format(java.util.Date(v.fecha))}",
-                            nombreSede(v.sucursalId), nombresProductos[v.productoId] ?: "#${v.productoId}", v.cantidad.toString(), pdf.moneda(v.totalVentaClp ?: 0L)) })
+                            nombreSede(v.sucursalId),
+                            nombresProductos[v.productoId] ?: "#${v.productoId}",
+                            v.cantidad.toString(),
+                            pdf.moneda(v.totalVentaClp ?: 0L)
+                        ) }
+                    )
                     val comprasFiltradas = compras.filter { sucursalElegida == null || it.sucursalId == sucursalElegida }
                     val lineasPorSolicitud = lineas.groupBy { it.solicitudId }
-                    pdf.tabla("Solicitudes de abastecimiento", listOf(
-                        ColumnaInforme("Solicitud / sucursal", 1.7f), ColumnaInforme("Proveedor", 1.6f),
-                        ColumnaInforme("Estado", 1.25f), ColumnaInforme("Cotizado", 1.35f)),
+                    pdf.tabla(
+                        "Solicitudes de abastecimiento",
+                        listOf(
+                            ColumnaInforme("Solicitud / sucursal", 1.7f),
+                            ColumnaInforme("Proveedor", 1.6f),
+                            ColumnaInforme("Estado", 1.25f),
+                            ColumnaInforme("Cotizado", 1.35f)
+                        ),
                         comprasFiltradas.sortedByDescending { it.fecha }.map { s ->
                             val lineasSolicitud = lineasPorSolicitud[s.id].orEmpty()
                             val total = lineasSolicitud.sumOf { (it.precioUnitarioCotizado ?: 0L) * it.cantidad.toLong() }
-                            listOf("#${s.id} · ${nombreSede(s.sucursalId)}", s.proveedorCotizado.ifBlank { "Sin cotización" },
-                                s.estado, if (lineasSolicitud.isNotEmpty() && lineasSolicitud.all { it.precioUnitarioCotizado != null }) pdf.moneda(total) else "Sin valor completo")
-                        })
-                    pdf.tabla("Detalle de productos cotizados", listOf(
-                        ColumnaInforme("Solicitud", 1f), ColumnaInforme("Producto", 1f), ColumnaInforme("Cantidad", .8f),
-                        ColumnaInforme("Unitario CLP", 1.4f), ColumnaInforme("Total CLP", 1.5f)),
+                            listOf(
+                                "#${s.id} · ${nombreSede(s.sucursalId)}",
+                                s.proveedorCotizado.ifBlank { "Sin cotización" },
+                                s.estado,
+                                if (lineasSolicitud.isNotEmpty() && lineasSolicitud.all { it.precioUnitarioCotizado != null }) pdf.moneda(total) else "Sin valor completo"
+                            )
+                        }
+                    )
+                    pdf.tabla(
+                        "Detalle de productos cotizados",
+                        listOf(
+                            ColumnaInforme("Solicitud", 1f),
+                            ColumnaInforme("Producto", 1f),
+                            ColumnaInforme("Cantidad", .8f),
+                            ColumnaInforme("Unitario CLP", 1.4f),
+                            ColumnaInforme("Total CLP", 1.5f)
+                        ),
                         comprasFiltradas.flatMap { s -> lineasPorSolicitud[s.id].orEmpty().map { l ->
-                            listOf("#${s.id}", nombresProductos[l.productoId] ?: "#${l.productoId}", l.cantidad.toString(),
+                            listOf(
+                                "#${s.id}",
+                                nombresProductos[l.productoId] ?: "#${l.productoId}",
+                                l.cantidad.toString(),
                                 l.precioUnitarioCotizado?.let(pdf::moneda) ?: "No cotizado",
-                                l.precioUnitarioCotizado?.let { pdf.moneda(it * l.cantidad.toLong()) } ?: "No cotizado")
-                        } })
+                                l.precioUnitarioCotizado?.let { pdf.moneda(it * l.cantidad.toLong()) } ?: "No cotizado"
+                            )
+                        } }
+                    )
                     pdf.guardar(context, uri)
                 }
                 pdfReciente = uri
@@ -139,7 +205,7 @@ fun PantallaFinanzasGerencia(base: OperadorViewModel, vm: AbastecimientoExternoV
         }
     }
     ColumnaOperador {
-        TituloSeccion("GERENCIA", "Informes financieros históricos", "Registros locales de ventas y compras anteriores")
+        TituloSeccion("GERENCIA", "Informes financieros", "Ingresos por ventas y compras cotizadas")
         SelectorSimple("Sucursal", listOf(0L to "Todas") + resumen.map { it.sucursalId to it.sucursal },
             filtro ?: 0L) { filtro = it.takeUnless { id -> id == 0L } }
         val seleccion = resumen.filter { filtro == null || filtro == it.sucursalId }
@@ -157,12 +223,20 @@ fun PantallaFinanzasGerencia(base: OperadorViewModel, vm: AbastecimientoExternoV
             if (anteriores > 0) Text("Ventas sin importe registrado: $anteriores.",
                 color = MaterialTheme.colorScheme.error)
         }
-        if (seleccion.any { it.solicitudesSinCotizacion > 0 }) Text("Solicitudes sin cotización: ${seleccion.sumOf { it.solicitudesSinCotizacion }}.",
-            color = MaterialTheme.colorScheme.error)
-        BotonAccion(if (exportando) "Generando PDF…" else "Descargar reporte financiero (PDF)", enabled = !exportando,
-            onClick = { exportar.launch("boxview_reporte_financiero.pdf") })
-        pdfReciente?.let { archivo -> BotonAccion("Abrir último PDF", outlined = true,
-            onClick = { abrirInformePdf(context, archivo)?.let { mensaje = it } }) }
+        if (seleccion.any { it.solicitudesSinCotizacion > 0 }) Text(
+            "Solicitudes sin cotización: ${seleccion.sumOf { it.solicitudesSinCotizacion }}.",
+            color = MaterialTheme.colorScheme.error
+        )
+        BotonAccion(
+            if (exportando) "Generando PDF…" else "Descargar reporte financiero (PDF)",
+            enabled = !exportando,
+            onClick = { exportar.launch("boxview_reporte_financiero.pdf") }
+        )
+        pdfReciente?.let { archivo -> BotonAccion(
+            "Abrir último PDF",
+            outlined = true,
+            onClick = { abrirInformePdf(context, archivo)?.let { mensaje = it } }
+        ) }
         if (mensaje.isNotBlank()) Text(mensaje)
         Text("Resultados por sucursal", fontWeight = FontWeight.Bold)
         seleccion.forEach { s -> TarjetaPanel {

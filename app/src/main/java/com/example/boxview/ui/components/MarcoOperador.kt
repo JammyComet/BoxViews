@@ -17,11 +17,13 @@ data class EntradaMenu(val texto: String, val ruta: String, val icono: ImageVect
 // Construye el menú y marco del perfil marco operador.
 @Composable
 fun MarcoOperador(
-    vm: OperadorViewModel, ruta: String,
-    ir: (String) -> Unit, cerrar: () -> Unit,
+    vm: OperadorViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
     contenido: @Composable () -> Unit
 ) {
-    if (vm.sesion?.rol != "OPERADOR_BODEGA" || vm.bodegaActiva == null || vm.bodegaActiva?.sucursalId != vm.sucursalSesion) {
+    if (vm.sesion?.rol != "OPERADOR_BODEGA" || vm.bodegaActiva == null) {
         AccesoNoDisponible(cerrar)
         return
     }
@@ -30,7 +32,6 @@ fun MarcoOperador(
     val sedeId = vm.bodegaActiva!!.id
     val acceso by remember(uid, sedeId) { vm.permisoBodegaActivo(uid, sedeId, "OPERADOR_BODEGA") }
         .collectAsState(initial = -1)
-    if (!PermisoRol(acceso, cerrar)) return
     val menu = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.Inicio.ruta, Icons.Default.Home),
@@ -43,15 +44,26 @@ fun MarcoOperador(
             EntradaMenu("Perfil", Destinos.Perfil.ruta, Icons.Default.Person)
         )
     }
-    MenuRol("BoxView · Operador de bodega", ruta, menu, ir, cerrar, contenido,
-        barra = listOf(menu[0], menu[1], menu[3], menu[4], menu[7]), cambiarBodega = true,
+    MenuRol(
+        "BoxView · Operador de bodega",
+        ruta,
+        menu,
+        ir,
+        cerrar,
+        contenido = { if (PermisoRol(acceso, cerrar)) contenido() },
+        barra = listOf(menu[0], menu[1], menu[3], menu[4], menu[7]),
+        cambiarBodega = true,
         seleccionada = { destino ->
             ruta == destino || (destino == Destinos.Operaciones.ruta && ruta in listOf(
-                Destinos.Ingresos.ruta, Destinos.Preparacion.ruta, Destinos.DetalleCaja.ruta))
+                Destinos.Ingresos.ruta,
+                Destinos.Preparacion.ruta,
+                Destinos.DetalleCaja.ruta
+            ))
         },
         nombreBarra = { when (it.texto) {
             "Existencias" -> "Stock"
             "Inventario mensual" -> "Inventario"
             else -> it.texto
-        } })
+        } }
+    )
 }

@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Historial de movimientos de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -54,25 +55,38 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
                 val producto = productos.firstOrNull { it.id == salida.productoId }
                 TarjetaPanel {
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(producto?.nombre ?: "Producto #${salida.productoId}",
+                        Text(
+                            producto?.nombre ?: "Producto #${salida.productoId}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        EtiquetaEstado(salida.tipo.lowercase().replaceFirstChar { it.uppercase() },
-                            warning = salida.tipo == "MERMA")
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        EtiquetaEstado(
+                            salida.tipo.lowercase().replaceFirstChar { it.uppercase() },
+                            warning = salida.tipo == "MERMA"
+                        )
                     }
-                    Text("${salida.cantidad} ${if (salida.cantidad == 1) "unidad" else "unidades"} · ${formatoFecha(salida.fecha)}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${salida.cantidad} ${if (salida.cantidad == 1) "unidad" else "unidades"} · ${formatoFecha(salida.fecha)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (salida.tipo == "VENTA" && salida.totalVentaClp != null) {
-                        Text("Total venta: $" + moneda.format(salida.totalVentaClp) + " CLP",
-                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Total venta: $" + moneda.format(salida.totalVentaClp) + " CLP",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     val razon = motivoVisibleHistorial(salida.motivo, salida.tipo)
                     if (razon.isNotBlank()) Text("Motivo: $razon", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (salidas.size > 6) {
-                BotonAccion(if (mostrarTodasSalidas) "Mostrar menos salidas" else "Ver las ${salidas.size} salidas",
-                    outlined = true, onClick = { mostrarTodasSalidas = !mostrarTodasSalidas })
+                BotonAccion(
+                    if (mostrarTodasSalidas) "Mostrar menos salidas" else "Ver las ${salidas.size} salidas",
+                    outlined = true,
+                    onClick = { mostrarTodasSalidas = !mostrarTodasSalidas }
+                )
             }
         }
 
@@ -81,18 +95,27 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
             cajas.forEach { caja ->
                 TarjetaPanel {
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(caja.codigo, style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        EtiquetaEstado(if (caja.estado == "CON_DIFERENCIA") "Con diferencia" else "Recibida",
-                            warning = caja.estado == "CON_DIFERENCIA", success = caja.estado == "RECIBIDA")
+                        Text(
+                            caja.codigo,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        EtiquetaEstado(
+                            if (caja.estado == "CON_DIFERENCIA") "Con diferencia" else "Recibida",
+                            warning = caja.estado == "CON_DIFERENCIA",
+                            success = caja.estado == "RECIBIDA"
+                        )
                     }
                     Text("Orden creada: ${formatoFecha(caja.fecha)}", style = MaterialTheme.typography.bodySmall)
                     eventos.filter { it.cajaId == caja.id }.forEach { evento ->
                         Text("Confirmación: ${formatoFecha(evento.fecha)}", style = MaterialTheme.typography.bodySmall)
                         // Oculta observaciones vacías que solo repiten el nombre de la tienda.
                         if (evento.observacion.substringAfter('·', "").trim().isNotBlank())
-                            Text("Observación: ${evento.observacion.substringAfter('·').trim()}",
-                                style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Observación: ${evento.observacion.substringAfter('·').trim()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                     }
                 }
             }
@@ -102,9 +125,11 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
             SeccionHistorialTienda("Productos ingresados", movimientos.size)
             movimientos.forEach { mov ->
                 val producto = productos.firstOrNull { it.id == mov.productoId }
-                FilaOpcion(producto?.nombre ?: "Producto #${mov.productoId}",
+                FilaOpcion(
+                    producto?.nombre ?: "Producto #${mov.productoId}",
                     "+${mov.cantidad} unidades · Caja #${mov.cajaId} · ${formatoFecha(mov.fecha)}",
-                    icon = Icons.Default.CheckCircle)
+                    icon = Icons.Default.CheckCircle
+                )
             }
         }
         if (cambios.isNotEmpty()) {
@@ -116,11 +141,16 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
                 val destino = posiciones.firstOrNull { it.id == mov.posicionDestinoId }
                     ?.let { rutaTienda(it, posiciones) } ?: "Sin destino"
                 TarjetaPanel {
-                    Text(producto?.nombre ?: "Producto #${mov.productoId}",
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        producto?.nombre ?: "Producto #${mov.productoId}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text("$origen → $destino", style = MaterialTheme.typography.bodySmall)
-                    Text("${mov.cantidad} unidades · ${formatoFecha(mov.fecha)}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${mov.cantidad} unidades · ${formatoFecha(mov.fecha)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -130,7 +160,7 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
                 TarjetaPanel {
                     Text(inv.nombre, style = MaterialTheme.typography.titleSmall)
                     Text("Inicio: ${formatoFecha(inv.fechaApertura)}", style = MaterialTheme.typography.bodySmall)
-                    EtiquetaEstado(inv.estado.replace('_', ' '), success = inv.estado == "CERRADO")
+                    EtiquetaEstado(nombreEstadoVisible(inv.estado), success = inv.estado == "CERRADO")
                 }
             }
         }
@@ -139,17 +169,22 @@ fun PantallaHistorialTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
             incidencias.forEach { incidencia ->
                 val producto = productos.firstOrNull { it.id == incidencia.productoId }
                 TarjetaPanel {
-                    Text(producto?.nombre ?: "Producto #${incidencia.productoId}",
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("Esperadas: ${incidencia.esperado} · Contadas: ${incidencia.contado}",
-                        style = MaterialTheme.typography.bodySmall)
-                    EtiquetaEstado(incidencia.estado, warning = incidencia.estado == "PENDIENTE")
+                    Text(
+                        producto?.nombre ?: "Producto #${incidencia.productoId}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        "Esperadas: ${incidencia.esperado} · Contadas: ${incidencia.contado}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    EtiquetaEstado(nombreEstadoVisible(incidencia.estado), warning = incidencia.estado == "PENDIENTE")
                 }
             }
         }
     }
 }
 
+// Componente visual de seccion historial tienda.
 @Composable
 private fun SeccionHistorialTienda(titulo: String, cantidad: Int) {
     Spacer(Modifier.height(4.dp))

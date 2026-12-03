@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Perfil del trabajador de tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -11,16 +12,16 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 
 // Muestra la pantalla de perfil tienda.
 @Composable
-fun PantallaPerfilTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel,
-                         ir: (String) -> Unit, cerrar: () -> Unit) {
+fun PantallaPerfilTienda(
+    vm: OperadorViewModel,
+    tiendaVm: TrabajadorTiendaViewModel,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit
+) {
+    val usuario = vm.sesion ?: return AccesoNoDisponible(cerrar)
     ColumnaOperador {
-        TituloSeccion("MI CUENTA", "Perfil de tienda", tiendaVm.tiendaActiva?.nombre.orEmpty())
-        TarjetaPanel {
-            Text(vm.sesion?.nombre.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            Text(vm.sesion?.correo.orEmpty())
-            Text("Trabajador de tienda", style = MaterialTheme.typography.bodySmall)
-            BotonAccion("Cambiar tienda", outlined = true, onClick = { ir(Destinos.Seleccion.ruta) })
-            BotonAccion("Cerrar sesión", onClick = cerrar)
-        }
+        TituloSeccion("MI CUENTA", "Perfil")
+        TarjetaPerfil(usuario, tiendaVm.tiendaActiva?.nombre)
+        AccionesPerfil(vm, cerrar, cambio = { ir(Destinos.Seleccion.ruta) }, textoCambio = "Cambiar tienda")
     }
 }

@@ -1,17 +1,10 @@
 package com.example.boxview.modelo
 
 // Modelo: Entidades de informes de gerencia.
-import androidx.room.Entity
-import androidx.room.Index
-import androidx.room.PrimaryKey
 
 // informe guardado al cerrar el inventario
-@Entity(tableName = "informes_inventario", indices = [
-    Index(value = ["inventarioId"], unique = true),
-    Index(value = ["estadoRevision", "fechaCierre"])
-])
 data class InformeInventario(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val inventarioId: Long,
     val sucursalId: Long,
     val bodegaId: Long,
@@ -34,9 +27,8 @@ data class InformeInventario(
     val fechaRevision: Long? = null
 )
 
-@Entity(tableName = "detalles_informe_inventario", indices = [Index(value = ["informeId"])])
 data class DetalleInformeInventario(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val informeId: Long,
     val productoId: Long,
     val codigo: String,

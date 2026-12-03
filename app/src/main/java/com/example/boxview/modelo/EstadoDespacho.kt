@@ -1,8 +1,9 @@
 package com.example.boxview.modelo
 
 // Modelo: Traduce el estado de los despachos.
+
 /**
- * El estado de la caja es único en Room. Bodega solo necesita saber si
+ * El estado de la caja es único en MySQL. Bodega solo necesita saber si
  * el paquete continúa viajando o si su llegada a tienda ya se registró.
  * La comprobación física y sus diferencias son responsabilidad de tienda.
  */

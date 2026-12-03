@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Historial del jefe de tienda.
 import com.example.boxview.modelo.*
 
 import androidx.compose.material3.*
@@ -28,10 +29,12 @@ fun PantallaHistorialJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiend
         cajas.forEach { caja ->
             TarjetaPanel {
                 Text(caja.codigo, fontWeight = FontWeight.Bold)
-                Text("${formatoFecha(caja.fecha)} · ${caja.estado}", style = MaterialTheme.typography.bodySmall)
+                Text("${formatoFecha(caja.fecha)} · ${nombreEstadoVisible(caja.estado)}", style = MaterialTheme.typography.bodySmall)
                 eventos.filter { it.cajaId == caja.id }.forEach { e ->
-                    Text("${formatoFecha(e.fecha)} · ${e.accion.replace('_', ' ')}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${formatoFecha(e.fecha)} · ${e.accion.replace('_', ' ')}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -46,7 +49,7 @@ fun PantallaHistorialJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiend
         }
         TituloSeccion("INVENTARIOS", "Conteos de tienda")
         inventarios.forEach { inv ->
-            Text("${inv.nombre} · ${inv.estado} · ${formatoFecha(inv.fechaApertura)}")
+            Text("${inv.nombre} · ${nombreEstadoVisible(inv.estado)} · ${formatoFecha(inv.fechaApertura)}")
             if (inv.estado == "CERRADO" && inv.motivoCierre.isNotBlank())
                 Text("Justificación: ${inv.motivoCierre}", style = MaterialTheme.typography.bodySmall)
         }

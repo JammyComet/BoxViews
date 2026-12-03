@@ -41,10 +41,18 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
     private val sello = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "CL")).format(Date())
 
     fun moneda(n: Long): String = "$" + fmt.format(n) + " CLP"
+
     fun numero(n: Number): String = fmt.format(n)
 
-    private fun texto(s: String, x: Float, yy: Float, size: Float = 10f,
-                      color: Int = dark, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT) {
+    private fun texto(
+        s: String,
+        x: Float,
+        yy: Float,
+        size: Float = 10f,
+        color: Int = dark,
+        bold: Boolean = false,
+        align: Paint.Align = Paint.Align.LEFT
+    ) {
         paint.apply {
             style = Paint.Style.FILL
             this.color = color
@@ -54,11 +62,20 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         }
         canvas!!.drawText(s, x, yy, paint)
     }
-    private fun fill(color: Int, left: Float, top: Float, right: Float, bottom: Float, radius: Float = 0f) {
+
+    private fun fill(
+        color: Int,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        radius: Float = 0f
+    ) {
         paint.style = Paint.Style.FILL
         paint.color = color
         canvas!!.drawRoundRect(RectF(left, top, right, bottom), radius, radius, paint)
     }
+
     private fun line(yLine: Float) = fill(border, m, yLine, w - m, yLine + 0.8f)
 
     private fun newPage() {
@@ -73,6 +90,7 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         texto(if (pages == 1) subtitulo else subtitulo, m, 76f, 9f, Color.WHITE)
         y = 118f
     }
+
     private fun closePage() {
         if (page != null) {
             line(h - 39f)
@@ -83,10 +101,17 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
             canvas = null
         }
     }
+
     private fun ensure(heightNeeded: Float) {
         if (page == null || y + heightNeeded > h - 54f) newPage()
     }
-    private fun words(text: String, maxWidth: Float, size: Float, bold: Boolean = false): List<String> {
+
+    private fun words(
+        text: String,
+        maxWidth: Float,
+        size: Float,
+        bold: Boolean = false
+    ): List<String> {
         paint.textSize = size
         paint.typeface = if (bold) Typeface.create(Typeface.DEFAULT, Typeface.BOLD) else Typeface.DEFAULT
         val list = mutableListOf<String>()
@@ -109,6 +134,7 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         }
         return list.ifEmpty { listOf("—") }
     }
+
     fun seccion(t: String) {
         ensure(45f)
         y += 13f
@@ -117,6 +143,7 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         line(y)
         y += 10f
     }
+
     fun nota(t: String) {
         val wrapped = words(t, inner - 22, 9f)
         val height = max(34f, wrapped.size * 13f + 17f)
@@ -125,6 +152,7 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         wrapped.forEachIndexed { i, str -> texto(str, m + 11f, y + 16f + i * 13f, 9f, muted) }
         y += height + 12f
     }
+
     fun metricas(valores: List<Pair<String, String>>) {
         valores.chunked(2).forEach { row ->
             ensure(76f)
@@ -141,8 +169,12 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
             y += 77f
         }
     }
+
     fun barras(titulo: String, valores: List<Pair<String, Long>>, moneda: Boolean = false) {
-        if (valores.isEmpty()) { nota("No hay registros suficientes para este gráfico."); return }
+        if (valores.isEmpty()) {
+            nota("No hay registros suficientes para este gráfico.");
+            return
+        }
         seccion(titulo)
         val top = valores.sortedByDescending { it.second }.take(12)
         val max = max(1L, top.maxOf { it.second })
@@ -158,10 +190,19 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         }
         
     }
-    fun tabla(titulo: String, columns: List<ColumnaInforme>, rows: List<List<String>>, emptyText: String = "Sin registros para este apartado") {
+
+    fun tabla(
+        titulo: String,
+        columns: List<ColumnaInforme>,
+        rows: List<List<String>>,
+        emptyText: String = "Sin registros para este apartado"
+    ) {
         require(columns.isNotEmpty() && columns.all { it.peso > 0f })
         seccion(titulo)
-        if (rows.isEmpty()) { nota(emptyText); return }
+        if (rows.isEmpty()) {
+            nota(emptyText);
+            return
+        }
         val total = columns.sumOf { it.peso.toDouble() }.toFloat()
         val widths = columns.map { inner * it.peso / total }
         fun tableHeader() {
@@ -179,7 +220,10 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         rows.forEachIndexed { rowIndex, row ->
             val cells = columns.indices.map { i -> words(row.getOrNull(i).orEmpty(), widths[i] - 14f, 8f) }
             val rowHeight = max(24f, cells.maxOf { it.size } * 11f + 12f)
-            if (y + rowHeight > h - 54f) { newPage(); tableHeader() }
+            if (y + rowHeight > h - 54f) {
+                newPage();
+                tableHeader()
+            }
             if (rowIndex % 2 == 0) fill(cream, m, y, w - m, y + rowHeight)
             var x = m
             cells.forEachIndexed { ix, lines ->
@@ -190,6 +234,7 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
         }
         y += 11f
     }
+
     fun guardar(context: Context, uri: Uri) {
         try {
             if (page == null) newPage()
@@ -197,7 +242,8 @@ class InformePdf(private val titulo: String, private val subtitulo: String, priv
             context.contentResolver.openOutputStream(uri, "w")?.use { output -> document.writeTo(output) }
                 ?: error("No se pudo crear el PDF")
         } finally {
-            document.close() // PdfDocument no implementa Closeable; no usar .use.
+            document.close()
+            // PdfDocument no implementa Closeable; no usar .use.
         }
     }
 }

@@ -1,134 +1,183 @@
 package com.example.boxview.viewmodel
 
-// Lógica: Consulta y revisa informes para gerencia.
-import com.example.boxview.mensajeErrorUsuario
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.boxview.mensajeErrorUsuario
 import com.example.boxview.modelo.*
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import com.example.boxview.modelo.remote.*
+import com.example.boxview.repository.InventarioRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-class InformeGerenciaViewModel(
-    app: Application,
-    private val db: AppDatabase = AppDatabase.getDatabase(app),
-    private val transacciones: TransaccionesRoom = TransaccionesBaseDatos(db)
-) : AndroidViewModel(app) {
-    // Conexion con la capa de datos.
-    private val dao = db.informesGerenciaDao()
+class InformeGerenciaViewModel(app: Application) : AndroidViewModel(app) {
+    private val api = RetrofitService.api
+    private val token = SesionDatabase.getDatabase(app).tokenDao()
+    private val inventario = InventarioRepository(api, token)
 
-    // Informes observados desde Room.
-    fun informes(): Flow<List<InformeInventario>> = dao.informes()
-    fun campaniasFinalizadas() = db.campaniasMensualesDao().finalizadas()
-    private fun resumirDetallesMensuales(detalles: List<DetalleCampania>): List<ResumenProductoInventario> =
-        resumirProductosInventario(detalles.map { d ->
-            FilaResumenInventario(d.codigo, d.producto, d.cantidadSistema, d.cantidadContada)
-        })
+    fun campaniasFinalizadas() = DatosRemotos.observar(emptyList<CampaniaMensual>()) {
+        inventario.campanias().map { it.comoCampania() }
+    }
+
+    private fun resumir(c: CampaniaResponse) = resumirProductosInventario(c.detalles.map { d ->
+        FilaResumenInventario(d.codigo, d.producto, d.cantidadSistema, d.cantidadContada)
+    })
 
     suspend fun datosCampaniasParaExportar(gerente: Usuario): Pair<List<CampaniaMensual>, Map<Long, List<ResumenProductoInventario>>> {
-        require(dao.gerenteValido(gerente.id) == 1) { "Solo gerencia puede exportar" }
-        val campanias = db.campaniasMensualesDao()
-        val finalizadas = campanias.todasCampanias().filter { it.estado == "FINALIZADA" }
-        val ids = finalizadas.map { it.id }.toSet()
-        val resumen = campanias.todosDetalles().filter { it.campaniaId in ids }
-            .groupBy { it.campaniaId }.mapValues { (_, detalle) -> resumirDetallesMensuales(detalle) }
-        return finalizadas to resumen
+        require(gerente.rol == "GERENTE") { "Exportación reservada a gerencia" }
+        val datos = inventario.campanias()
+        return datos.map { it.comoCampania() } to datos.associate { it.id to resumir(it) }
     }
 
-    fun informesConsolidadosNuevos() = db.campaniasMensualesDao().pendientesGerencia()
-    fun resumenCampania(id: Long): Flow<List<ResumenProductoInventario>> =
-        db.campaniasMensualesDao().observarDetalles(id).map { resumirDetallesMensuales(it) }
-
-    fun revisarCampania(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                // Operacion agrupada en Room.
-                transacciones.ejecutar {
-                    require(dao.gerenteValido(gerente.id) == 1) { "Sin permiso de gerencia" }
-                    require(db.campaniasMensualesDao().revisar(id, gerente.id, System.currentTimeMillis()) == 1) {
-                        "El informe no está finalizado o ya se revisó"
-                    }
-                }
-                respuesta(true, "Informe mensual revisado")
-            } catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "Error al revisar el informe")) }
-        }
+    fun informesConsolidadosNuevos() = DatosRemotos.observar(0) {
+        inventario.campanias().count { it.revisadaPor == null }
     }
-    // Los reportes de stock ahora los revisa la Administración de la sucursal, no Gerencia.
-    fun revisarAdmin(admin: Usuario, sucursalId: Long, tipo: String, informeId: Long,
-                     respuesta: (Boolean, String) -> Unit) {
+
+    fun resumenCampania(id: Long) = DatosRemotos.observar(emptyList<ResumenProductoInventario>()) {
+        inventario.campanias().firstOrNull { it.id == id }?.let(::resumir).orEmpty()
+    }
+
+    fun revisarCampania(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) = revisar(id, respuesta)
+
+    fun revisarAdmin(
+        admin: Usuario,
+        sucursalId: Long,
+        tipo: String,
+        informeId: Long,
+        respuesta: (Boolean, String) -> Unit
+    ) =
+        revisar(informeId, respuesta)
+
+    fun informes() = DatosRemotos.observar(emptyList<InformeInventario>()) {
+        informesBodega(inventario.campanias(), api.sucursales(token.autorizacion()))
+    }
+
+    fun nuevos() = DatosRemotos.observar(0) {
+        inventario.campanias().count { it.tipo == "BODEGA" && it.revisadaPor == null }
+    }
+
+    fun detalles(id: Long) = DatosRemotos.observar(emptyList<DetalleInformeInventario>()) {
+        inventario.campanias().firstOrNull { it.id == id }?.detalleBodega().orEmpty()
+    }
+
+    fun informesTienda() = DatosRemotos.observar(emptyList<InventarioTienda>()) {
+        inventario.campanias().filter { it.tipo == "TIENDA" }.map { it.comoInventarioTienda() }
+    }
+
+    fun nuevosTienda() = DatosRemotos.observar(0) {
+        inventario.campanias().count { it.tipo == "TIENDA" && it.revisadaPor == null }
+    }
+
+    fun detalleTienda(id: Long) = DatosRemotos.observar(emptyList<LineaInventarioTienda>()) {
+        inventario.campanias().firstOrNull { it.id == id }?.detalleTienda().orEmpty()
+    }
+
+    fun revisarTienda(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) = revisar(id, respuesta)
+
+    fun marcarRevisado(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) = revisar(id, respuesta)
+
+    private fun revisar(id: Long, respuesta: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                transacciones.ejecutar {
-                    require(admin.rol == "ADMIN_SUCURSAL" &&
-                        db.abastecimientoExternoDao().adminAutorizadoExterno(admin.id, sucursalId) == 1) {
-                        "Sucursal no autorizada"
-                    }
-                    val revisado = when (tipo) {
-                        "MENSUAL" -> {
-                            val c = db.campaniasMensualesDao().buscarId(informeId)
-                                ?: error("Campaña no encontrada")
-                            require(c.sucursalId == sucursalId && c.estado == "FINALIZADA") { "Fuera de sucursal" }
-                            db.campaniasMensualesDao().revisar(informeId, admin.id, System.currentTimeMillis())
-                        }
-                        "BODEGA" -> {
-                            require(dao.sucursalInformeBodega(informeId) == sucursalId) { "Fuera de sucursal" }
-                            dao.marcarRevisado(informeId, admin.id, System.currentTimeMillis())
-                        }
-                        "TIENDA" -> {
-                            require(dao.sucursalInventarioTienda(informeId) == sucursalId) { "Fuera de sucursal" }
-                            dao.revisarTienda(informeId, admin.id, System.currentTimeMillis())
-                        }
-                        else -> error("Tipo de informe desconocido")
-                    }
-                    require(revisado == 1) { "El informe ya está revisado o no corresponde" }
-                }
+                inventario.actualizarCampania(id, ActualizacionCampaniaRequest("REVISADA"))
+                DatosRemotos.actualizar()
+                AvisosOperacion.confirmar("Informe revisado")
                 respuesta(true, "Informe revisado")
-            } catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "No se pudo revisar")) }
-        }
-    }
-
-    fun nuevos(): Flow<Int> = dao.nuevos()
-    fun detalles(id: Long): Flow<List<DetalleInformeInventario>> = dao.detalles(id)
-    fun informesTienda(): Flow<List<InventarioTienda>> = dao.informesTienda()
-    fun nuevosTienda(): Flow<Int> = dao.nuevosTienda()
-    fun detalleTienda(id: Long): Flow<List<LineaInventarioTienda>> = dao.detalleTienda(id)
-
-    fun revisarTienda(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                transacciones.ejecutar {
-                    require(dao.gerenteValido(gerente.id) == 1) { "Sin permiso de gerencia" }
-                    require(dao.revisarTienda(id, gerente.id, System.currentTimeMillis()) == 1) {
-                        "Informe no disponible o ya revisado"
-                    }
-                }
-                respuesta(true, "Informe de tienda revisado")
-            } catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "No se pudo revisar el informe")) }
-        }
-    }
-
-    fun marcarRevisado(gerente: Usuario, id: Long, respuesta: (Boolean, String) -> Unit) {
-        viewModelScope.launch {
-            try {
-                val texto = transacciones.ejecutar {
-                    require(dao.gerenteValido(gerente.id) == 1) { "Solo gerencia puede revisar informes" }
-                    require(dao.marcarRevisado(id, gerente.id, System.currentTimeMillis()) == 1) {
-                        "El informe ya fue revisado o no existe"
-                    }
-                    "Informe marcado como revisado"
-                }
-                respuesta(true, texto)
-            } catch (e: Exception) {
-                respuesta(false, mensajeErrorUsuario(e, "No se pudo revisar el informe"))
-            }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { respuesta(false, mensajeErrorUsuario(e, "No se pudo revisar el informe")) }
         }
     }
 
     class Factory(private val app: Application) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = InformeGerenciaViewModel(app) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            InformeGerenciaViewModel(app) as T
     }
+}
+
+internal fun CampaniaResponse.comoCampania() = CampaniaMensual(
+    id,
+    tipo,
+    ubicacionId,
+    sucursalId,
+    mes,
+    estado,
+    fechaInicio,
+    fechaFinal,
+    if (revisadaPor == null) "NUEVO" else "REVISADO",
+    revisadaPor,
+    fechaRevision
+)
+
+internal fun CampaniaResponse.comoInventarioTienda() = InventarioTienda(
+    id = id,
+    sucursalId = sucursalId,
+    nombre = mes,
+    estado = if (estado == "FINALIZADA") "CERRADO" else "ABIERTO",
+    fechaApertura = fechaInicio,
+    fechaCierre = fechaFinal,
+    estadoRevision = if (revisadaPor == null) "NUEVO" else "REVISADO",
+    revisadoPor = revisadaPor,
+    fechaRevision = fechaRevision,
+    campaniaId = id
+)
+
+internal fun CampaniaResponse.detalleTienda() = detalles.mapIndexed { index, d ->
+    LineaInventarioTienda(
+        id = index.toLong() + 1,
+        inventarioId = id,
+        productoId = d.productoId,
+        posicionId = d.posicionId,
+        stockInicio = d.cantidadSistema,
+        cantidadContada = d.cantidadContada,
+        codigoProductoCierre = d.codigo,
+        nombreProductoCierre = d.producto,
+        rutaUbicacionCierre = zonas.firstOrNull { it.posicionId == d.posicionId }?.ruta
+    )
+}
+
+internal fun CampaniaResponse.detalleBodega() = detalles.mapIndexed { index, d ->
+    DetalleInformeInventario(
+        index.toLong() + 1,
+        id,
+        d.productoId,
+        d.codigo,
+        d.producto,
+        zonas.firstOrNull { it.posicionId == d.posicionId }?.ruta.orEmpty(),
+        d.cantidadSistema,
+        d.cantidadContada,
+        d.ajusteAplicado
+    )
+}
+
+internal fun informesBodega(
+    campanias: List<CampaniaResponse>,
+    sucursales: List<Sucursal>,
+    bodegas: List<Bodega> = emptyList()
+): List<InformeInventario> = campanias.filter { it.tipo == "BODEGA" }.map { c ->
+    InformeInventario(
+        id = c.id,
+        inventarioId = c.id,
+        sucursalId = c.sucursalId,
+        bodegaId = c.ubicacionId,
+        sucursalNombre = sucursales.firstOrNull { it.id == c.sucursalId }?.nombre.orEmpty(),
+        bodegaNombre = bodegas.firstOrNull { it.id == c.ubicacionId }?.nombre ?: "Bodega ${c.ubicacionId}",
+        nombre = c.mes,
+        estadoCierre = c.estado,
+        fechaApertura = c.fechaInicio,
+        fechaCierre = c.fechaFinal ?: c.fechaInicio,
+        cerradoPor = c.zonas.mapNotNull { it.asignadoA }.firstOrNull() ?: 0L,
+        posiciones = c.zonas.size,
+        productosContados = c.detalles.count { it.cantidadContada != null },
+        productosSinContar = c.detalles.count { it.cantidadContada == null },
+        lineasConDiferencia = c.detalles.count { it.cantidadContada != null && it.cantidadContada != it.cantidadSistema },
+        unidadesSistema = c.detalles.sumOf { it.cantidadSistema },
+        unidadesContadas = c.detalles.sumOf { it.cantidadContada ?: 0 },
+        ajustesAplicados = c.detalles.count { it.ajusteAplicado },
+        estadoRevision = if (c.revisadaPor == null) "NUEVO" else "REVISADO",
+        revisadoPor = c.revisadaPor,
+        fechaRevision = c.fechaRevision
+    )
 }

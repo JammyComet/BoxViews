@@ -15,9 +15,15 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // navegacion de jefatura de tienda
 // Construye el menú y marco del perfil marco jefe tienda.
 @Composable
-fun MarcoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel, ruta: String,
-                    ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
-    if (base.sesion?.rol != "JEFE_TIENDA" || tienda.tiendaActiva == null || tienda.tiendaActiva?.id != base.sucursalSesion) {
+fun MarcoJefeTienda(
+    base: OperadorViewModel,
+    tienda: TrabajadorTiendaViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
+    if (base.sesion?.rol != "JEFE_TIENDA" || tienda.tiendaActiva == null) {
         AccesoNoDisponible(cerrar)
         return
     }
@@ -26,7 +32,6 @@ fun MarcoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel, 
     val sedeId = tienda.tiendaActiva!!.id
     val acceso by remember(uid, sedeId) { base.permisoTiendaActivo(uid, sedeId, "JEFE_TIENDA") }
         .collectAsState(initial = -1)
-    if (!PermisoRol(acceso, cerrar)) return
     val principales = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.JefeTiendaInicio.ruta, Icons.Default.Home),
@@ -43,6 +48,6 @@ fun MarcoJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel, 
             EntradaMenu("Historial", Destinos.JefeTiendaHistorial.ruta, Icons.Default.History)
         )
     }
-    MenuRol("BoxView · Jefe de tienda", ruta, principales, ir, cerrar, contenido,
+    MenuRol("BoxView · Jefe de tienda", ruta, principales, ir, cerrar, { if (PermisoRol(acceso, cerrar)) contenido() },
         adicionales = adicionales)
 }

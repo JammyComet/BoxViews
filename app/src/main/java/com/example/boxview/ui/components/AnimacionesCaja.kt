@@ -26,7 +26,13 @@ private val marron = Color(0xFF976B4E)
 private val marronOscuro = Color(0xFF644531)
 private val fondo = Color(0xFFF3E7D9)
 
-private fun DrawScope.caja(x: Float, y: Float, abierta: Float, alas: Float = 0f, carga: Float = 0f) {
+private fun DrawScope.caja(
+    x: Float,
+    y: Float,
+    abierta: Float,
+    alas: Float = 0f,
+    carga: Float = 0f
+) {
     val ancho = 136f
     val alto = 90f
     val tonos = listOf(Color(0xFFB76B5A), Color(0xFF4B7B60), Color(0xFF6687AD), Color(0xFFDEB671))
@@ -79,6 +85,7 @@ private fun DrawScope.caja(x: Float, y: Float, abierta: Float, alas: Float = 0f,
     drawRect(marronOscuro, Offset(x + 79, y + 39), Size(2f, 14f))
 }
 
+// Componente visual de animacion caja entrada.
 @Composable
 fun AnimacionCajaEntrada(alTerminar: () -> Unit) {
     val desplazamiento = remember { Animatable(-1.35f) }
@@ -92,8 +99,10 @@ fun AnimacionCajaEntrada(alTerminar: () -> Unit) {
         delay(350)
         alTerminar()
     }
-    Column(Modifier.fillMaxWidth().background(fondo, RoundedCornerShape(18.dp)).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().background(fondo, RoundedCornerShape(18.dp)).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Canvas(Modifier.fillMaxWidth().height(212.dp)) {
             val x = (size.width - 136f) / 2f + size.width * desplazamiento.value
             caja(x, size.height / 2f - 35f, tapa.value)
@@ -103,7 +112,7 @@ fun AnimacionCajaEntrada(alTerminar: () -> Unit) {
 }
 
 // animacion de salida de la caja
-
+// Componente visual de animacion caja salida.
 @Composable
 fun AnimacionCajaSalida(alTerminar: () -> Unit) {
     val carga = remember { Animatable(0f) }
@@ -117,8 +126,10 @@ fun AnimacionCajaSalida(alTerminar: () -> Unit) {
         desplazamiento.animateTo(1.35f, tween(650, easing = FastOutSlowInEasing))
         alTerminar()
     }
-    Column(Modifier.fillMaxWidth().background(fondo, RoundedCornerShape(18.dp)).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().background(fondo, RoundedCornerShape(18.dp)).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Canvas(Modifier.fillMaxWidth().height(220.dp)) {
             val x = (size.width - 136f) / 2f + size.width * desplazamiento.value
             caja(x, size.height / 2f - 23f, tapa.value, alas.value, carga.value)

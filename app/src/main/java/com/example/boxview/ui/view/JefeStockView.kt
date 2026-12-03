@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Consulta del stock de bodega.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,7 +28,7 @@ fun PantallaStockJefe(base: OperadorViewModel, ir: (String) -> Unit) {
         CampoFormulario("Buscar producto o código", filtro, { filtro = it })
         productos.filter { it.nombre.contains(filtro, ignoreCase = true) ||
             it.codigo.contains(filtro, ignoreCase = true) }.forEach { p ->
-            val stock = existencias.filter { it.productoId == p.id }.sumOf { it.cantidad }
+                val stock = existencias.filter { it.productoId == p.id }.sumOf { it.cantidad }
             val reservado = compromisos.firstOrNull { it.productoId == p.id }?.cantidadSolicitada ?: 0
             val minimo = mapaMinimos[p.id] ?: p.minimo
             TarjetaPanel {
@@ -35,8 +36,10 @@ fun PantallaStockJefe(base: OperadorViewModel, ir: (String) -> Unit) {
                 Text("${p.categoria} · Stock físico: $stock")
                 EstadoCatalogoProducto(p, stockEnUbicacion = stock)
                 if (reservado > 0) {
-                    Text("Pendiente de despacho: $reservado · Disponible para pedidos: ${(stock - reservado).coerceAtLeast(0)}",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Pendiente de despacho: $reservado · Disponible para pedidos: ${(stock - reservado).coerceAtLeast(0)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 if (stock <= minimo) EtiquetaEstado(if (stock == 0) "Agotado" else "Stock bajo", warning = true)
                 posiciones.forEach { pos ->

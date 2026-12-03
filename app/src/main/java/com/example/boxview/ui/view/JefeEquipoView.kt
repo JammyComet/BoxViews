@@ -1,7 +1,9 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Equipo y permisos del jefe de bodega.
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import com.example.boxview.ui.components.*
 import com.example.boxview.viewmodel.JefeBodegaViewModel
@@ -10,7 +12,6 @@ import com.example.boxview.viewmodel.OperadorViewModel
 // Muestra la pantalla de equipo jefe.
 @Composable
 fun PantallaEquipoJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
     val bodega = base.bodegaActiva ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -27,33 +28,77 @@ fun PantallaEquipoJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
     var procesandoCreacion by remember { mutableStateOf(false) }
     var mensaje by remember { mutableStateOf("") }
     var retirar by remember { mutableStateOf<Long?>(null) }
+    var mostrandoExito by remember { mutableStateOf(false) }
+    var errorCreacion by remember { mutableStateOf("") }
     var formVersion by remember { mutableStateOf(0) }
 
     ColumnaOperador {
         TituloSeccion("JEFATURA", "Equipo y permisos", "Operadores autorizados en ${bodega.nombre}")
-        Text("Los cambios de personal son locales por ahora. Las cuentas nuevas requieren alta en el servidor para iniciar sesión.",
-            style = MaterialTheme.typography.bodySmall)
-        key(formVersion) {
-            TarjetaPanel {
+        TarjetaPanel {
+            key(formVersion) {
                 Text("Crear operador de bodega", fontWeight = FontWeight.Bold)
-                CampoFormulario("Nombre completo", nombre, { jefe.cambiarNombreOperador(it); mensaje = "" })
-                CampoFormulario("Correo", correo, { jefe.cambiarCorreoOperador(it); mensaje = "" })
-                CampoFormulario("RUT (con dígito verificador)", rut, { jefe.cambiarRutOperador(it); mensaje = "" })
-                CampoFormulario("Contraseña inicial (mínimo 8 caracteres)", clave, { jefe.cambiarClaveOperador(it); mensaje = "" }, esContrasena = true)
-                BotonAccion("Crear y asignar operador", cargando = procesandoCreacion, enabled = !procesando && !procesandoCreacion && nombre.trim().length >= 3 &&
-                    correoBienFormado(correo) && clave.length >= 8 && com.example.boxview.viewmodel.rutValido(rut), onClick = {
-                    procesando = true
-                    procesandoCreacion = true
-                    // Solicitud de alta al ViewModel.
-                    jefe.crearOperador(usuario, bodega.id, nombre, correo, clave, rut) { ok, msg -> avisarOperacion(ok, msg);
-                        procesando = false; procesandoCreacion = false; mensaje = if (ok) "" else msg
-                        if (ok) {
-                            jefe.reiniciarFormularioOperador()
-                            formVersion += 1
+                CampoFormulario(
+                    "Nombre completo",
+                    nombre,
+                    {
+                        jefe.cambiarNombreOperador(it);
+                    mensaje = ""
+                }
+                )
+                CampoFormulario(
+                    "Correo",
+                    correo,
+                    {
+                    jefe.cambiarCorreoOperador(it);
+                    mensaje = ""
+                }
+                )
+                CampoFormulario(
+                    "RUT (con dígito verificador)",
+                    rut,
+                    {
+                        jefe.cambiarRutOperador(it);
+                    mensaje = ""
+                }
+                )
+                CampoFormulario(
+                    "Contraseña inicial (mínimo 8 caracteres)",
+                    clave,
+                    {
+                        jefe.cambiarClaveOperador(it);
+                    mensaje = ""
+                },
+                    esContrasena = true
+                )
+                BotonAccion(
+                    "Crear y asignar operador",
+                    enabled = !procesando && !procesandoCreacion && nombre.trim().length >= 3 &&
+                    correoBienFormado(correo) && clave.length >= 8 && com.example.boxview.viewmodel.rutValido(rut),
+                    onClick = {
+                        procesando = true
+                        procesandoCreacion = true
+                        mostrandoExito = false
+                        errorCreacion = ""
+                        jefe.crearOperador(usuario, bodega.id, nombre, correo, clave, rut) { ok, msg ->
+                            procesando = false
+                            procesandoCreacion = false
+                            errorCreacion = if (ok) "" else msg
+                            mensaje = ""
+                            if (ok) {
+                                jefe.reiniciarFormularioOperador()
+                                formVersion += 1
+                                mostrandoExito = true
+                            }
                         }
                     }
-                })
+                )
             }
+            FeedbackCreacionUsuario(
+                creando = procesandoCreacion,
+                exito = mostrandoExito,
+                error = errorCreacion,
+                mensajeExito = "Operador creado con éxito"
+            )
         }
         TarjetaPanel {
             Text("Asignar un operador existente", fontWeight = FontWeight.Bold)
@@ -61,13 +106,18 @@ fun PantallaEquipoJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
             SelectorSimple("Operador", disponibles.map { it.id to "${it.nombre} · ${it.correo}" }, existente) {
                 existente = it
             }
-            BotonAccion("Autorizar para esta bodega", enabled = !procesando && existente != null, onClick = {
-                procesando = true
-                jefe.asignarOperador(usuario, bodega.id, existente!!) { ok, msg -> avisarOperacion(ok, msg);
-                    procesando = false; mensaje = msg
+            BotonAccion(
+                "Autorizar para esta bodega",
+                enabled = !procesando && existente != null,
+                onClick = {
+                    procesando = true
+                jefe.asignarOperador(usuario, bodega.id, existente!!) { ok, msg ->
+                    procesando = false;
+                    mensaje = msg
                     if (ok) existente = null
                 }
-            })
+            }
+            )
         }
         if (mensaje.isNotBlank()) TarjetaPanel { Text(mensaje) }
         Text("Operadores asignados", fontWeight = FontWeight.Bold)
@@ -83,15 +133,29 @@ fun PantallaEquipoJefe(base: OperadorViewModel, jefe: JefeBodegaViewModel) {
         }
     }
 
+    LaunchedEffect(mostrandoExito) {
+        if (mostrandoExito) {
+            delay(4000)
+            mostrandoExito = false
+        }
+    }
 
-    if (retirar != null) AlertDialog(onDismissRequest = { retirar = null },        title = { Text("¿Quitar acceso a esta bodega?") },
+    if (retirar != null) AlertDialog(
+        onDismissRequest = { retirar = null },
+        title = { Text("¿Quitar acceso a esta bodega?") },
         text = { Text("La cuenta no se elimina. No se puede quitar acceso si tiene órdenes o inventarios pendientes.") },
-        confirmButton = { TextButton(enabled = !procesando, onClick = {
-            val id = retirar ?: return@TextButton
+        confirmButton = { TextButton(
+            enabled = !procesando,
+            onClick = {
+                val id = retirar ?: return@TextButton
             procesando = true
-            jefe.retirarOperador(usuario, bodega.id, id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
-                procesando = false; mensaje = msg; retirar = null
+            jefe.retirarOperador(usuario, bodega.id, id) { _, msg ->
+                procesando = false;
+                mensaje = msg;
+                retirar = null
             }
-        }) { Text("Quitar permiso") } },
-        dismissButton = { TextButton(onClick = { retirar = null }) { Text("Volver") } })
+        }
+        ) { Text("Quitar permiso") } },
+        dismissButton = { TextButton(onClick = { retirar = null }) { Text("Volver") } }
+    )
 }

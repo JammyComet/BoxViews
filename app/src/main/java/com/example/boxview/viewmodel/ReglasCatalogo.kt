@@ -3,7 +3,8 @@ package com.example.boxview.viewmodel
 import java.util.Locale
 
 /** Reglas puras del catálogo; se pueden probar sin Android ni Room. */
-fun limpiarTextoCatalogo(texto: String): String = texto.trim().replace(Regex("\\s+"), " ")
+fun limpiarTextoCatalogo(texto: String): String =
+    texto.trim().replace(Regex("\\s+"), " ")
 
 fun normalizarCodigoCatalogo(texto: String): String = texto.trim().uppercase(Locale.ROOT)
 

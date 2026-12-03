@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Traslados de productos entre ubicaciones.
 import com.example.boxview.modelo.*
 
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,6 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 // Muestra la pantalla de traslados tienda.
 @Composable
 fun PantallaTrasladosTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
     val sid = tiendaVm.tiendaActiva?.id
     // Datos observados por esta pantalla.
     val productos by vm.productos.collectAsState(initial = emptyList())
@@ -45,28 +45,50 @@ fun PantallaTrasladosTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaVie
         TarjetaPanel {
             Text("Colocar mercadería en estanterías", style = MaterialTheme.typography.titleMedium)
             SelectorSimple("Producto", productos.map { it.id to "${it.codigo} · ${it.nombre}" }, productoId) {
-                tiendaVm.elegirProductoTraslado(it); mensaje = ""
+                tiendaVm.elegirProductoTraslado(it);
+                mensaje = ""
             }
             if (producto != null) {
-                SelectorSimple("Desde la ubicación (solo con stock)", ubicacionesOrigen.map { (p,n) ->
+                SelectorSimple(
+                    "Desde la ubicación (solo con stock)",
+                    ubicacionesOrigen.map { (p, n) ->
                     p.id to "${nombre(p.zona, rutaTienda(p, todasLasPosiciones))}${if (!p.activa) " (inactiva)" else ""} · $n disponibles"
-                }, origenId) { tiendaVm.elegirOrigenTraslado(it); mensaje = "" }
-                Text("Stock en origen: $origen unidades", style = MaterialTheme.typography.bodySmall)
-                SelectorSimple("Hacia la ubicación", ubicacionesDestino.map { it.id to nombre(it.zona, rutaTienda(it, todasLasPosiciones)) }, destinoId) {
-                    tiendaVm.elegirDestinoTraslado(it); mensaje = ""
+                },
+                    origenId
+                ) {
+                    tiendaVm.elegirOrigenTraslado(it);
+                    mensaje = ""
                 }
-                CampoFormulario("Cantidad a trasladar", cantidad, { tiendaVm.cambiarCantidadTraslado(it) },
-                    keyboardType = KeyboardType.Number)
+                Text("Stock en origen: $origen unidades", style = MaterialTheme.typography.bodySmall)
+                SelectorSimple(
+                    "Hacia la ubicación",
+                    ubicacionesDestino.map { it.id to nombre(it.zona, rutaTienda(it, todasLasPosiciones)) },
+                    destinoId
+                ) {
+                    tiendaVm.elegirDestinoTraslado(it);
+                    mensaje = ""
+                }
+                CampoFormulario(
+                    "Cantidad a trasladar",
+                    cantidad,
+                    { tiendaVm.cambiarCantidadTraslado(it) },
+                    keyboardType = KeyboardType.Number
+                )
                 val n = cantidad.toIntOrNull() ?: 0
-                BotonAccion("Guardar traslado", enabled = !ocupado && origenId != null && destinoId != null &&
+                BotonAccion(
+                    "Guardar traslado",
+                    enabled = !ocupado && origenId != null && destinoId != null &&
                     origenId != destinoId && n > 0 && n <= origen,
-                    icon = Icons.Default.MoveUp, onClick = {
+                    icon = Icons.Default.MoveUp,
+                    onClick = {
                         ocupado = true
-                        tiendaVm.trasladarEnTienda(vm.sesion, productoId!!, origenId!!, destinoId!!, n) { ok, msg -> avisarOperacion(ok, msg);
-                            ocupado = false; mensaje = msg
+                        tiendaVm.trasladarEnTienda(vm.sesion, productoId!!, origenId!!, destinoId!!, n) { ok, msg ->
+                            ocupado = false;
+                            mensaje = msg
                             if (ok) tiendaVm.elegirProductoTraslado(productoId)
                         }
-                    })
+                    }
+                )
             }
             if (mensaje.isNotBlank()) Text(mensaje, color = MaterialTheme.colorScheme.secondary)
         }

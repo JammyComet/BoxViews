@@ -10,4 +10,7 @@ local.properties
 *.jks
 *.keystore
 
-keystore.properties
+# Credenciales locales Docker
+.env
+.env.*
+!.env.example

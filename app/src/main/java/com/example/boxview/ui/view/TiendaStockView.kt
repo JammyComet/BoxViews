@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Consulta de stock disponible en tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -26,7 +27,7 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
     var consultaQr by remember(sid) { mutableStateOf("") }
     if (escaneando) ModalEscaner("Consultar stock por QR o código de barras",
         cerrar = { escaneando = false }) { leido ->
-        escaneando = false
+            escaneando = false
         val encontrado = productos.firstOrNull {
             com.example.boxview.viewmodel.coincideQrVinculado(leido, it.qrVinculado)
         }
@@ -35,12 +36,25 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
     }
     ColumnaOperador {
         TituloSeccion("EXISTENCIAS", "Stock de tienda", "${tiendaVm.tiendaActiva?.nombre.orEmpty()} · Sala de ventas")
-        BotonAccion("Mover entre estanterías", onClick = { ir(Destinos.TiendaTraslados.ruta) },
-            outlined = true, icon = androidx.compose.material.icons.Icons.Default.MoveUp)
-        BotonAccion("Escanear producto para consultar stock", outlined = true,
-            onClick = { consultaQr = ""; escaneando = true },
-            icon = androidx.compose.material.icons.Icons.Default.QrCodeScanner)
-        CampoFormulario("Buscar producto o código", filtro, { filtro = it; consultaQr = "" })
+        BotonAccion(
+            "Mover entre estanterías",
+            onClick = { ir(Destinos.TiendaTraslados.ruta) },
+            outlined = true,
+            icon = androidx.compose.material.icons.Icons.Default.MoveUp
+        )
+        BotonAccion(
+            "Escanear producto para consultar stock",
+            outlined = true,
+            onClick = {
+                consultaQr = "";
+                escaneando = true
+            },
+            icon = androidx.compose.material.icons.Icons.Default.QrCodeScanner
+        )
+        CampoFormulario("Buscar producto o código", filtro, {
+            filtro = it;
+            consultaQr = ""
+        })
         if (consultaQr.isNotBlank() && productos.none { com.example.boxview.viewmodel.coincideQrVinculado(consultaQr, it.qrVinculado) }) {
             Text("El código leído no corresponde a un producto del catálogo.",
                 color = MaterialTheme.colorScheme.error)
@@ -49,7 +63,7 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
             it.codigo.contains(filtro, ignoreCase = true) }
         if (encontrados.isEmpty()) Text("No hay productos que coincidan con el código o búsqueda.")
         encontrados.forEach { p ->
-                val n = existencias.firstOrNull { it.productoId == p.id }?.cantidad ?: 0
+            val n = existencias.firstOrNull { it.productoId == p.id }?.cantidad ?: 0
                 TarjetaPanel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -57,7 +71,10 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
                             Text("${p.codigo} · ${p.categoria}", style = MaterialTheme.typography.bodySmall)
                             EstadoCatalogoProducto(p, stockEnUbicacion = n)
                             val precio = precios.firstOrNull { it.productoId == p.id }?.precioClp
-                            Text("Precio venta: " + (precio?.let { "$" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(it) + " CLP" } ?: "Sin configurar"), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Precio venta: " + (precio?.let { "$" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("es", "CL")).format(it) + " CLP" } ?: "Sin configurar"),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         EtiquetaEstado(if (n == 0) "Agotado" else "$n unidades", warning = n == 0)
                     }
@@ -66,7 +83,8 @@ fun PantallaStockTienda(vm: OperadorViewModel, tiendaVm: TrabajadorTiendaViewMod
                         Text(
                             "${if (ubicacion == null) "Ubicación #${e.posicionId}" else if (ubicacion.zona == "RECEPCION") "Zona de recepción" else rutaTienda(ubicacion, ubicaciones)}" +
                                 "${if (ubicacion?.activa == false) " (inactiva)" else ""} · ${e.cantidad} unidades",
-                            style = MaterialTheme.typography.bodySmall)
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
             }

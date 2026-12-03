@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.example.boxview.modelo.Caja
 import com.example.boxview.modelo.DetalleCaja
 import com.example.boxview.modelo.Producto
@@ -32,14 +34,28 @@ import java.util.Date
 import java.util.Locale
 
 // El QR solo contiene el código único de la caja: nunca montos ni cantidades verificadas.
-private fun etiquetaBitmap(caja: Caja, detalles: List<DetalleCaja>, productos: List<Producto>, destino: String): Bitmap {
+private fun etiquetaBitmap(
+    caja: Caja,
+    detalles: List<DetalleCaja>,
+    productos: List<Producto>,
+    destino: String
+): Bitmap {
     val ancho = 1240
     val alto = maxOf(1700, 865 + detalles.size * 82)
     val bitmap = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     canvas.drawColor(Color.WHITE)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 36f }
-    fun texto(valor: String, x: Float, y: Float, tamano: Float = 34f, negrita: Boolean = false) {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK;
+        textSize = 36f
+    }
+    fun texto(
+        valor: String,
+        x: Float,
+        y: Float,
+        tamano: Float = 34f,
+        negrita: Boolean = false
+    ) {
         p.textSize = tamano
         p.typeface = if (negrita) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
         p.color = Color.BLACK
@@ -53,7 +69,7 @@ private fun etiquetaBitmap(caja: Caja, detalles: List<DetalleCaja>, productos: L
     texto("BOXVIEW", 65f, 88f, 58f, true)
     texto(if (caja.tipo == "SALIDA") "ETIQUETA DE DESPACHO" else "RECEPCIÓN PROGRAMADA DE PROVEEDOR", 65f, 143f, 32f)
     texto("Caja: ${caja.codigo}", 65f, 209f, 42f, true)
-    texto("Estado: ${caja.estado.replace('_',' ')}", 65f, 262f, 28f)
+    texto("Estado: ${caja.estado.replace('_', ' ')}", 65f, 262f, 28f)
     texto("Origen: ${caja.origen}", 65f, 319f, 31f)
     texto("Destino: $destino", 65f, 368f, 31f)
     texto("Registro: ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("es", "CL")).format(Date(caja.fecha))}", 65f, 419f, 28f)
@@ -64,9 +80,17 @@ private fun etiquetaBitmap(caja: Caja, detalles: List<DetalleCaja>, productos: L
         mapOf(EncodeHintType.MARGIN to 2))
     val px = Paint().apply { color = Color.BLACK }
     for (y in 0 until bits.height) for (x in 0 until bits.width) {
-        if (bits[x,y]) canvas.drawRect((880+x).toFloat(), (185+y).toFloat(),
+        if (bits[x, y]) canvas.drawRect((880+x).toFloat(), (185+y).toFloat(),
             (881+x).toFloat(), (186+y).toFloat(), px)
     }
+    // Código legible incluso si la etiqueta QR se daña.
+    p.color = Color.BLACK
+    p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+    p.textSize = 26f
+    if (p.measureText(caja.codigo) > 300f) {
+        p.textSize *= 300f / p.measureText(caja.codigo)
+    }
+    canvas.drawText(caja.codigo, 880f + (300f - p.measureText(caja.codigo)) / 2f, 518f, p)
     p.color = Color.LTGRAY
     canvas.drawRect(RectF(60f, 534f, ancho - 60f, 538f), p)
     texto("CONTENIDO ESPERADO POR CAJA", 65f, 589f, 32f, true)
@@ -87,8 +111,15 @@ private fun etiquetaBitmap(caja: Caja, detalles: List<DetalleCaja>, productos: L
     return bitmap
 }
 
-private fun guardarEtiqueta(context: Context, uri: Uri, formato: String, caja: Caja,
-    detalles: List<DetalleCaja>, productos: List<Producto>, destino: String) {
+private fun guardarEtiqueta(
+    context: Context,
+    uri: Uri,
+    formato: String,
+    caja: Caja,
+    detalles: List<DetalleCaja>,
+    productos: List<Producto>,
+    destino: String
+) {
     require(detalles.isNotEmpty()) { "La caja todavía no tiene contenido" }
     require(formato == "PDF" || formato == "PNG")
     val bitmap = etiquetaBitmap(caja, detalles, productos, destino)
@@ -109,8 +140,12 @@ private fun guardarEtiqueta(context: Context, uri: Uri, formato: String, caja: C
                         val fin = minOf(bitmap.height, ini + pixelesPorPagina)
                         val pdfPage = doc.startPage(PdfDocument.PageInfo.Builder(anchoPagina, altoPagina, pagina + 1).create())
                         val alturaDibujo = (fin - ini).toFloat() / bitmap.width * anchoPagina
-                        pdfPage.canvas.drawBitmap(bitmap, Rect(0, ini, bitmap.width, fin),
-                            RectF(0f, 0f, anchoPagina.toFloat(), alturaDibujo), Paint(Paint.FILTER_BITMAP_FLAG))
+                        pdfPage.canvas.drawBitmap(
+                            bitmap,
+                            Rect(0, ini, bitmap.width, fin),
+                            RectF(0f, 0f, anchoPagina.toFloat(), alturaDibujo),
+                            Paint(Paint.FILTER_BITMAP_FLAG)
+                        )
                         doc.finishPage(pdfPage)
                     }
                     doc.writeTo(salida)
@@ -124,8 +159,14 @@ private fun guardarEtiqueta(context: Context, uri: Uri, formato: String, caja: C
 
 // Genera una etiqueta descargable de caja.
 @Composable
-fun EtiquetaCajaDescargable(caja: Caja, detalles: List<DetalleCaja>, productos: List<Producto>, destino: String) {
+fun EtiquetaCajaDescargable(
+    caja: Caja,
+    detalles: List<DetalleCaja>,
+    productos: List<Producto>,
+    destino: String
+) {
     val context = LocalContext.current
+    val portapapeles = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var mensaje by remember(caja.codigo) { mutableStateOf("") }
     var trabajando by remember(caja.codigo) { mutableStateOf(false) }
@@ -143,6 +184,11 @@ fun EtiquetaCajaDescargable(caja: Caja, detalles: List<DetalleCaja>, productos: 
     val guardarPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { guardar(it, "PDF") }
     val guardarPng = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { guardar(it, "PNG") }
     Column {
+        CodigoQrCaja(caja.codigo)
+        TextButton(onClick = {
+            portapapeles.setText(AnnotatedString(caja.codigo))
+            mensaje = "Código de caja copiado"
+        }) { Text("Copiar código de caja") }
         TextButton(enabled = !trabajando && detalles.isNotEmpty(), onClick = { guardarPdf.launch("${caja.codigo}_etiqueta.pdf") }) {
             Text("Guardar etiqueta PDF")
         }

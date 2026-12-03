@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.boxview.R
 
+// Componente visual de encabezado box.
 @Composable
 fun EncabezadoBoxView(
     titulo: String = "BoxView",
@@ -38,9 +39,14 @@ fun EncabezadoBoxView(
                 moveTo(0f, 0f)
                 lineTo(size.width, 0f)
                 lineTo(size.width, size.height * 0.84f)
-                cubicTo(size.width * 0.66f, size.height * 0.95f,
-                    size.width * 0.39f, size.height * 0.82f,
-                    0f, size.height * 0.94f)
+                cubicTo(
+                    size.width * 0.66f,
+                    size.height * 0.95f,
+                    size.width * 0.39f,
+                    size.height * 0.82f,
+                    0f,
+                    size.height * 0.94f
+                )
                 close()
             }
             drawPath(path, Color(0xFF74523D))
@@ -61,12 +67,19 @@ fun EncabezadoBoxView(
                 modifier = Modifier.size(37.dp).background(Color.White.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.mascota_logo), contentDescription = "Mascota BoxView",
-                    modifier = Modifier.size(32.dp))
+                Image(
+                    painterResource(R.drawable.mascota_logo),
+                    contentDescription = "Mascota BoxView",
+                    modifier = Modifier.size(32.dp)
+                )
             }
-            Text(titulo, color = Color.White, fontWeight = FontWeight.Bold,
+            Text(
+                titulo,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
                 fontSize = if (compacto) 20.sp else 29.sp,
-                modifier = Modifier.weight(1f))
+                modifier = Modifier.weight(1f)
+            )
             if (onAlertas != null) {
                 IconButton(onClick = onAlertas) {
                     Icon(Icons.Default.Notifications,

@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Precios de venta de la sucursal.
 import androidx.compose.runtime.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
@@ -16,7 +17,6 @@ private fun precioClpAdmin(v: Long): String = "$" + NumberFormat.getIntegerInsta
 // Muestra la pantalla de precios venta admin.
 @Composable
 fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
     val sid = admin.sucursalActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -36,15 +36,26 @@ fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewM
                 mensaje = ""
             }
             if (elegido != null) Text("Precio vigente: ${precioActual?.let(::precioClpAdmin) ?: "Sin configurar"}")
-            CampoFormulario("Precio de venta (CLP)", monto, {
+            CampoFormulario(
+                "Precio de venta (CLP)",
+                monto,
+                {
                 if (it.length <= 9 && it.all(Char::isDigit)) monto = it
-            }, keyboardType = KeyboardType.Number)
+            },
+                keyboardType = KeyboardType.Number
+            )
             val valor = monto.toLongOrNull()
-            BotonAccion("Guardar precio", enabled = !ocupado && elegido != null && valor != null && valor in 1L..100_000_000L,
+            BotonAccion(
+                "Guardar precio",
+                enabled = !ocupado && elegido != null && valor != null && valor in 1L..100_000_000L,
                 onClick = {
                     ocupado = true
-                    admin.configurarPrecioVenta(usuario, elegido!!, valor!!) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg); ocupado = false; mensaje = msg }
-                })
+                    admin.configurarPrecioVenta(usuario, elegido!!, valor!!) { _, msg ->
+                        ocupado = false;
+                        mensaje = msg
+                    }
+                }
+            )
             if (mensaje.isNotBlank()) Text(mensaje)
         }
         TituloSeccion("CATÁLOGO", "Precios configurados")
@@ -52,8 +63,10 @@ fun PantallaPreciosVentaAdmin(base: OperadorViewModel, admin: AdministradorViewM
             val precio = precios.firstOrNull { it.productoId == producto.id }
             TarjetaPanel {
                 Text("${producto.codigo} · ${producto.nombre}")
-                Text(precio?.precioClp?.let(::precioClpAdmin) ?: "Precio pendiente de configurar",
-                    color = if (precio == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                Text(
+                    precio?.precioClp?.let(::precioClpAdmin) ?: "Precio pendiente de configurar",
+                    color = if (precio == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

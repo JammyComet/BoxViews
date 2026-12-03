@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Reposición sugerida y pedidos para tienda.
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,9 +14,11 @@ import com.example.boxview.viewmodel.TrabajadorTiendaViewModel
 
 // Muestra la pantalla de reposicion jefe tienda.
 @Composable
-fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTiendaViewModel,
-                                jefe: JefeTiendaViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
+fun PantallaReposicionJefeTienda(
+    base: OperadorViewModel,
+    tienda: TrabajadorTiendaViewModel,
+    jefe: JefeTiendaViewModel
+) {
     val sid = tienda.tiendaActiva?.id ?: return
     val usuario = base.sesion ?: return
     // Datos observados por esta pantalla.
@@ -53,8 +56,7 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
     }
 
     ColumnaOperador {
-        TituloSeccion("REPOSICIÓN", "Solicitudes internas locales", tienda.tiendaActiva?.nombre)
-        Text("Estas operaciones todavía pertenecen al inventario local de este dispositivo y no modifican el stock oficial.", style = MaterialTheme.typography.bodySmall)
+        TituloSeccion("REPOSICIÓN", "Solicitudes de mercadería", tienda.tiendaActiva?.nombre)
         if (bodegas.isEmpty()) {
             TarjetaPanel { Text("La sucursal no tiene una bodega activa asignada.") }
         } else {
@@ -63,7 +65,11 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                 if (bodegas.size == 1) {
                     Text(bodegas.first().nombre)
                 } else {
-                    SelectorSimple("Bodega de abastecimiento", bodegas.map { it.id to (it.nombre + if (it.id == configuracion?.bodegaPrincipalId) " · Principal" else "") }, bodegaId) {
+                    SelectorSimple(
+                        "Bodega de abastecimiento",
+                        bodegas.map { it.id to (it.nombre + if (it.id == configuracion?.bodegaPrincipalId) " · Principal" else "") },
+                        bodegaId
+                    ) {
                         jefe.cambiarBodega(it)
                         mensaje = ""
                     }
@@ -83,21 +89,36 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                             Text(producto.nombre, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                             EtiquetaEstado(estado, warning = true)
                         }
-                        Text("Actual: $actual · Mínimo: ${minimo(producto.id, producto.minimo)} · Sugerencia: $faltante unidades",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "Actual: $actual · Mínimo: ${minimo(producto.id, producto.minimo)} · Sugerencia: $faltante unidades",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         EstadoCatalogoProducto(producto, stockEnUbicacion = actual)
                         if (producto.id in pendientes) Text("Reposición en curso", style = MaterialTheme.typography.bodySmall)
-                        else if (formulario.lineas.any { it.productoId == producto.id }) Text("Agregado al pedido", style = MaterialTheme.typography.bodySmall)
-                        else BotonAccion("Añadir al pedido", outlined = true, enabled = !procesando,
-                            onClick = { jefe.agregarLineaReposicion(producto.id, faltante); mensaje = "" })
+                        else if (formulario.lineas.any { it.productoId == producto.id }) Text(
+                            "Agregado al pedido",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        else BotonAccion(
+                            "Añadir al pedido",
+                            outlined = true,
+                            enabled = !procesando,
+                            onClick = {
+                                jefe.agregarLineaReposicion(producto.id, faltante);
+                                mensaje = ""
+                            }
+                        )
                     }
                 }
-                BotonAccion("Agregar todas las sugerencias", outlined = true,
+                BotonAccion(
+                    "Agregar todas las sugerencias",
+                    outlined = true,
                     enabled = !procesando && sinPedido.isNotEmpty(),
                     onClick = {
                         jefe.cargarSugerencias(sinPedido.map { it.first.id to it.second })
                         mensaje = ""
-                    })
+                    }
+                )
             }
             TituloSeccion("NUEVO PEDIDO", "Productos y cantidades")
             TarjetaPanel {
@@ -106,24 +127,51 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                     val producto = productos.firstOrNull { it.id == linea.productoId }
                     val actual = stock.firstOrNull { it.productoId == linea.productoId }?.cantidad ?: 0
                     Text(producto?.nombre ?: "Producto #${linea.productoId}", fontWeight = FontWeight.SemiBold)
-                    Text("Stock: $actual · Mínimo: ${producto?.let { minimo(it.id, it.minimo) } ?: 0}", style = MaterialTheme.typography.bodySmall)
-                    CampoFormulario("Unidades solicitadas", linea.cantidad,
-                        { jefe.cambiarCantidadLinea(linea.productoId, it); mensaje = "" },
-                        keyboardType = KeyboardType.Number)
-                    BotonAccion("Quitar producto", outlined = true, enabled = !procesando,
-                        onClick = { jefe.quitarLineaReposicion(linea.productoId); mensaje = "" })
+                    Text(
+                        "Stock: $actual · Mínimo: ${producto?.let { minimo(it.id, it.minimo) } ?: 0}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    CampoFormulario(
+                        "Unidades solicitadas",
+                        linea.cantidad,
+                        {
+                            jefe.cambiarCantidadLinea(linea.productoId, it);
+                            mensaje = ""
+                        },
+                        keyboardType = KeyboardType.Number
+                    )
+                    BotonAccion(
+                        "Quitar producto",
+                        outlined = true,
+                        enabled = !procesando,
+                        onClick = {
+                            jefe.quitarLineaReposicion(linea.productoId);
+                            mensaje = ""
+                        }
+                    )
                     HorizontalDivider()
                 }
                 if (disponibles.isNotEmpty()) {
-                    SelectorSimple("Agregar otro producto", disponibles.map { it.id to "${it.codigo} · ${it.nombre}" },
-                        productoExtra?.takeIf { id -> disponibles.any { it.id == id } }) {
+                    SelectorSimple(
+                        "Agregar otro producto",
+                        disponibles.map { it.id to "${it.codigo} · ${it.nombre}" },
+                        productoExtra?.takeIf { id -> disponibles.any { it.id == id } }
+                    ) {
                         productoExtra = it
                         cantidadExtra = ""
                     }
-                    CampoFormulario("Cantidad", cantidadExtra, { texto ->
+                    CampoFormulario(
+                        "Cantidad",
+                        cantidadExtra,
+                        { texto ->
                         if (texto.isEmpty() || (texto.all(Char::isDigit) && texto.length <= 6)) cantidadExtra = texto
-                    }, keyboardType = KeyboardType.Number)
-                    BotonAccion("Agregar al pedido", outlined = true, enabled = !procesando &&
+                    },
+                        keyboardType = KeyboardType.Number
+                    )
+                    BotonAccion(
+                        "Agregar al pedido",
+                        outlined = true,
+                        enabled = !procesando &&
                         productoExtra != null && (cantidadExtra.toIntOrNull() ?: 0) in 1..100000,
                         onClick = {
                             val id = productoExtra ?: return@BotonAccion
@@ -131,20 +179,26 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
                             productoExtra = null
                             cantidadExtra = ""
                             mensaje = ""
-                        })
+                        }
+                    )
                 }
-                Text("${formulario.lineas.size} productos · ${formulario.lineas.sumOf { it.cantidad.toIntOrNull() ?: 0 }} unidades",
-                    fontWeight = FontWeight.SemiBold)
-                BotonAccion("Confirmar solicitud de reposición", enabled = !procesando && bodegaId != null && validas,
+                Text(
+                    "${formulario.lineas.size} productos · ${formulario.lineas.sumOf { it.cantidad.toIntOrNull() ?: 0 }} unidades",
+                    fontWeight = FontWeight.SemiBold
+                )
+                BotonAccion(
+                    "Confirmar solicitud de reposición",
+                    enabled = !procesando && bodegaId != null && validas,
                     onClick = {
                         val id = bodegaId ?: return@BotonAccion
                         procesando = true
-                        jefe.solicitarPedido(usuario, sid, id, formulario.lineas) { ok, msg -> avisarOperacion(ok, msg);
+                        jefe.solicitarPedido(usuario, sid, id, formulario.lineas) { ok, msg ->
                             procesando = false
                             mensaje = msg
                             if (ok) jefe.reiniciarReposicion()
                         }
-                    })
+                    }
+                )
             }
         }
         if (mensaje.isNotBlank()) TarjetaPanel { Text(mensaje) }
@@ -154,24 +208,32 @@ fun PantallaReposicionJefeTienda(base: OperadorViewModel, tienda: TrabajadorTien
             val primero = grupo.first()
             val bodega = bodegas.firstOrNull { it.id == primero.bodegaId }
             TarjetaPanel {
-                Text("Pedido #${primero.id} · ${primero.estado}", fontWeight = FontWeight.Bold)
-                Text("${formatoFecha(primero.fecha)} · ${bodega?.nombre ?: "Bodega #${primero.bodegaId}"}",
-                    style = MaterialTheme.typography.bodySmall)
+                Text("Pedido #${primero.id} · ${nombreEstadoVisible(primero.estado)}", fontWeight = FontWeight.Bold)
+                Text(
+                    "${formatoFecha(primero.fecha)} · ${bodega?.nombre ?: "Bodega #${primero.bodegaId}"}",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 grupo.forEach { sol ->
                     val p = productos.firstOrNull { it.id == sol.productoId }
                     Text("${p?.nombre ?: "Producto #${sol.productoId}"}: ${sol.cantidad} unidades")
                 }
-                if (primero.cajaId != null) Text("Orden de despacho #${primero.cajaId}",
-                    style = MaterialTheme.typography.bodySmall)
+                if (primero.cajaId != null) Text(
+                    "Orden de despacho #${primero.cajaId}",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 if (primero.estado == "PENDIENTE") {
-                    BotonAccion("Cancelar pedido", outlined = true, enabled = !procesando,
+                    BotonAccion(
+                        "Cancelar pedido",
+                        outlined = true,
+                        enabled = !procesando,
                         onClick = {
                             procesando = true
-                            jefe.cancelarReposicion(usuario, sid, primero.id) { resultadoOk, msg -> avisarOperacion(resultadoOk, msg);
+                            jefe.cancelarReposicion(usuario, sid, primero.id) { _, msg ->
                                 procesando = false
                                 mensaje = msg
                             }
-                        })
+                        }
+                    )
                 }
             }
         }

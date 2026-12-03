@@ -15,12 +15,20 @@ import com.example.boxview.viewmodel.OperadorViewModel
 // navegacion de gerencia
 // Construye el menú y marco del perfil marco gerencia.
 @Composable
-fun MarcoGerencia(base: OperadorViewModel, vm: AbastecimientoExternoViewModel, ruta: String,
-                  ir: (String) -> Unit, cerrar: () -> Unit, contenido: @Composable () -> Unit) {
+fun MarcoGerencia(
+    base: OperadorViewModel,
+    vm: AbastecimientoExternoViewModel,
+    ruta: String,
+    ir: (String) -> Unit,
+    cerrar: () -> Unit,
+    contenido: @Composable () -> Unit
+) {
     val usuario = base.sesion
-    if (usuario?.rol != "GERENTE") { AccesoNoDisponible(cerrar); return }
+    if (usuario?.rol != "GERENTE") {
+        AccesoNoDisponible(cerrar);
+        return
+    }
     val permiso by remember(usuario.id) { vm.permisoGerencia(usuario.id) }.collectAsState(initial = -1)
-    if (!PermisoRol(permiso, cerrar)) return
     val opciones = remember {
         listOf(
             EntradaMenu("Inicio", Destinos.GerenciaInicio.ruta, Icons.Default.Home),
@@ -28,5 +36,5 @@ fun MarcoGerencia(base: OperadorViewModel, vm: AbastecimientoExternoViewModel, r
             EntradaMenu("Informes", Destinos.GerenciaReportes.ruta, Icons.Default.Assessment)
         )
     }
-    MenuRol("Gerencia · BoxView", ruta, opciones, ir, cerrar, contenido)
+    MenuRol("Gerencia · BoxView", ruta, opciones, ir, cerrar, { if (PermisoRol(permiso, cerrar)) contenido() })
 }

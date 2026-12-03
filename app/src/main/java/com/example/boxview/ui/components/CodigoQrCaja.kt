@@ -32,11 +32,14 @@ fun CodigoQrCaja(codigo: String) {
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (bitmap != null) {
-            Image(bitmap.asImageBitmap(), contentDescription = "Código QR de la caja $codigo",
-                modifier = Modifier.size(210.dp))
+            Image(
+                bitmap.asImageBitmap(),
+                contentDescription = "Código QR de la caja $codigo",
+                modifier = Modifier.size(210.dp)
+            )
         } else {
             Text("No se pudo mostrar el QR. La caja puede buscarse por código.")
         }
-        Text(codigo, fontWeight = FontWeight.Bold)
+        Text("Código de caja: $codigo", fontWeight = FontWeight.Bold)
     }
 }

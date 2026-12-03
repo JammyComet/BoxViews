@@ -1,12 +1,10 @@
 package com.example.boxview.modelo
 
 // Modelo: Entidades de compras y solicitudes externas.
-import androidx.room.*
 
 // solicitud de compra para una bodega
-@Entity(tableName = "solicitudes_externas", indices = [Index(value = ["sucursalId", "estado"]), Index(value = ["bodegaId"])])
 data class SolicitudExterna(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val sucursalId: Long,
     val bodegaId: Long,
     val solicitanteId: Long,
@@ -19,21 +17,24 @@ data class SolicitudExterna(
     val decididoPor: Long? = null,
     val observacion: String = "",
     val entregaCajaId: Long? = null,
-    @ColumnInfo(defaultValue = "''") val proveedorCotizado: String = ""
-)
+    val proveedorCotizado: String = ""
+) {
+    var moneda: String? = null
+    var tipoCambioClp: java.math.BigDecimal? = null
+}
 
-@Entity(tableName = "lineas_solicitud_externa", indices = [Index(value = ["solicitudId"])])
 data class LineaSolicitudExterna(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val solicitudId: Long,
     val productoId: Long,
     val cantidad: Int,
-    val precioUnitarioCotizado: Long? = null // CLP; exclusivo de administración y gerencia
-)
+    val precioUnitarioCotizado: Long? = null
+) {
+    var precioUnitarioMoneda: java.math.BigDecimal? = null
+}
 
-@Entity(tableName = "eventos_solicitud_externa", indices = [Index(value = ["solicitudId"])])
 data class EventoSolicitudExterna(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val solicitudId: Long,
     val usuarioId: Long,
     val accion: String,

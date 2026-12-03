@@ -14,7 +14,6 @@ import com.example.boxview.viewmodel.OperadorViewModel
 
 @Composable
 fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel) {
-    val avisarOperacion = recordarAvisoOperacion()
     val jefe = base.sesion ?: return
     val bodega = base.bodegaActiva ?: return
     if (jefe.rol != "JEFE_BODEGA") return
@@ -39,11 +38,14 @@ fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel
         val p = seleccionado ?: return
         ocupado = true
         mensaje = ""
-        jefeVm.vincularQr(jefe, bodega.id, p.id, valorQr) { ok, resultado -> avisarOperacion(ok, resultado);
+        jefeVm.vincularQr(jefe, bodega.id, p.id, valorQr) { ok, resultado ->
             ocupado = false
             error = !ok
             mensaje = resultado
-            if (ok) { confirmarCambio = false; mostrarEtiqueta = true }
+            if (ok) {
+                confirmarCambio = false;
+                mostrarEtiqueta = true
+            }
         }
     }
 
@@ -71,9 +73,11 @@ fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel
         TituloSeccion("BODEGA", "Vincular QR de productos", bodega.nombre)
         TarjetaPanel {
             Text("Productos con etiquetas pendientes o disponibles", fontWeight = FontWeight.Bold)
-            Text("Los nuevos productos aparecen aquí SOLAMENTE cuando existe una entrega esperada para esta bodega. " +
+            Text(
+                "Los nuevos productos aparecen aquí SOLAMENTE cuando existe una entrega esperada para esta bodega. " +
                 "Vincular el QR no activa el catálogo ni suma stock: eso ocurre al confirmar la recepción física.",
-                style = MaterialTheme.typography.bodySmall)
+                style = MaterialTheme.typography.bodySmall
+            )
             CampoFormulario("Buscar código o nombre", filtro, { filtro = it })
             val visibles = productos.filter { filtro.isBlank() || it.nombre.contains(filtro, true) ||
                 it.codigo.contains(filtro, true) }.sortedWith(compareBy<Producto> { !it.qrVinculado.isNullOrBlank() }.thenBy { it.codigo })
@@ -81,15 +85,22 @@ fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("${p.codigo} · ${p.nombre}", fontWeight = FontWeight.SemiBold)
                     if (p.pendienteCatalogo)
-                        Text("NUEVO · entrega esperada · catálogo pendiente de recepción",
-                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "NUEVO · entrega esperada · catálogo pendiente de recepción",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     val stockLocal = existencias.filter { it.productoId == p.id }.sumOf { it.cantidad }
                     EstadoCatalogoProducto(p, stockEnUbicacion = stockLocal)
                     TextButton(onClick = {
-                        seleccionadoId = p.id; valorQr = ""; mensaje = ""; mostrarEtiqueta = false
+                        seleccionadoId = p.id;
+                        valorQr = "";
+                        mensaje = "";
+                        mostrarEtiqueta = false
                     }) { Text(if (p.id == seleccionadoId) "Producto seleccionado" else "Seleccionar para vincular QR") }
                     if (p.qrVinculado != null) TextButton(onClick = {
-                        seleccionadoId = p.id; mostrarEtiqueta = true
+                        seleccionadoId = p.id;
+                        mostrarEtiqueta = true
                     }) { Text("Ver etiqueta actual") }
                 }
                 HorizontalDivider()
@@ -99,21 +110,43 @@ fun PantallaQrProductosJefe(base: OperadorViewModel, jefeVm: JefeBodegaViewModel
             Text("Producto seleccionado: ${seleccionado.codigo}", fontWeight = FontWeight.Bold)
             Text(seleccionado.nombre)
             Text("QR actual: ${seleccionado.qrVinculado ?: "Sin vincular"}", style = MaterialTheme.typography.bodySmall)
-            EstadoCatalogoProducto(seleccionado,
-                stockEnUbicacion = existencias.filter { it.productoId == seleccionado.id }.sumOf { it.cantidad })
-            CampoFormulario("Contenido del QR físico", valorQr, { valorQr = it; mensaje = "" }, enabled = !ocupado)
+            EstadoCatalogoProducto(
+                seleccionado,
+                stockEnUbicacion = existencias.filter { it.productoId == seleccionado.id }.sumOf { it.cantidad }
+            )
+            CampoFormulario(
+                "Contenido del QR físico",
+                valorQr,
+                {
+                    valorQr = it;
+                mensaje = ""
+            },
+                enabled = !ocupado
+            )
             BotonAccion("Escanear QR existente", outlined = true, enabled = !ocupado, onClick = { camara = true })
-            BotonAccion("Usar ${seleccionado.codigo} como QR", outlined = true, enabled = !ocupado,
-                onClick = { valorQr = seleccionado.codigo; mensaje = "Confirma para vincular y mostrar esta etiqueta." })
-            BotonAccion(if (seleccionado.qrVinculado == null) "Vincular QR" else "Reemplazar QR",
+            BotonAccion(
+                "Usar ${seleccionado.codigo} como QR",
+                outlined = true,
+                enabled = !ocupado,
+                onClick = {
+                    valorQr = seleccionado.codigo;
+                    mensaje = "Confirma para vincular y mostrar esta etiqueta."
+                }
+            )
+            BotonAccion(
+                if (seleccionado.qrVinculado == null) "Vincular QR" else "Reemplazar QR",
                 enabled = !ocupado && valorQr.trim().length in 3..160 &&
-                    !valorQr.trim().equals(seleccionado.qrVinculado, ignoreCase = true), onClick = {
+                    !valorQr.trim().equals(seleccionado.qrVinculado, ignoreCase = true),
+                onClick = {
                     if (seleccionado.qrVinculado == null) guardarVinculo()
                     else confirmarCambio = true
-                })
+                }
+            )
             if (ocupado) CircularProgressIndicator()
-            if (mensaje.isNotBlank()) Text(mensaje,
-                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            if (mensaje.isNotBlank()) Text(
+                mensaje,
+                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+            )
         }
     }
 }

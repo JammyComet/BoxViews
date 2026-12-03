@@ -1,7 +1,7 @@
 package com.example.boxview.modelo
 
 // Modelo: Agrupa cifras para los resúmenes de gerencia.
-// Información resumida para gerencia. Los detalles de ubicaciones quedan en Room.
+// Información resumida para gerencia. Los detalles de ubicaciones quedan en MySQL.
 data class FilaResumenInventario(
     val codigo: String,
     val producto: String,

@@ -28,8 +28,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 @OptIn(ExperimentalGetImage::class)
 // Abre la cámara y entrega los QR detectados.
 @Composable
-fun CamaraEscaner(alLeer: (String) -> Unit,
-                  modifier: Modifier = Modifier.fillMaxWidth().height(280.dp)) {
+fun CamaraEscaner(
+    alLeer: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth().height(280.dp),
+    lecturaContinua: Boolean = false
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var granted by remember {
@@ -50,6 +53,8 @@ fun CamaraEscaner(alLeer: (String) -> Unit,
     val executor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
     val delivered = remember { AtomicBoolean(false) }
+    val codigoVisible = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
+    val lecturasSinCodigo = remember { java.util.concurrent.atomic.AtomicInteger(0) }
     val active = remember { AtomicBoolean(true) }
     var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     var problemaCamara by remember { mutableStateOf(false) }
@@ -63,10 +68,12 @@ fun CamaraEscaner(alLeer: (String) -> Unit,
         }
     }
 
-    AndroidView(factory = { ctx ->
-        val view = PreviewView(ctx)
+    AndroidView(
+        factory = { ctx ->
+            val view = PreviewView(ctx)
         val future = ProcessCameraProvider.getInstance(ctx)
-        future.addListener({
+        future.addListener(
+            {
             try {
                 val provider = future.get()
                 if (!active.get()) return@addListener
@@ -76,14 +83,22 @@ fun CamaraEscaner(alLeer: (String) -> Unit,
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 analysis.setAnalyzer(executor) { proxy ->
                     val image = proxy.image
-                    if (image == null || delivered.get()) {
+                    if (image == null || (!lecturaContinua && delivered.get())) {
                         proxy.close()
                     } else {
                         val input = InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees)
                         scanner.process(input)
                             .addOnSuccessListener { codes ->
                                 val code = codes.firstOrNull()?.rawValue
-                                if (active.get() && !code.isNullOrBlank() && delivered.compareAndSet(false, true)) {
+                                if (code.isNullOrBlank()) {
+                                    if (lecturaContinua && lecturasSinCodigo.incrementAndGet() == 3)
+                                        codigoVisible.set(null)
+                                    return@addOnSuccessListener
+                                }
+                                lecturasSinCodigo.set(0)
+                                val registrar = if (lecturaContinua) codigoVisible.getAndSet(code) != code
+                                    else delivered.compareAndSet(false, true)
+                                if (active.get() && registrar) {
                                     ContextCompat.getMainExecutor(ctx).execute {
                                         if (active.get()) ultimaLectura(code)
                                     }
@@ -95,9 +110,13 @@ fun CamaraEscaner(alLeer: (String) -> Unit,
                 provider.unbindAll()
                 provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             } catch (_: Exception) { problemaCamara = true }
-        }, ContextCompat.getMainExecutor(ctx))
+        },
+            ContextCompat.getMainExecutor(ctx)
+        )
         view
-    }, modifier = modifier)
+    },
+        modifier = modifier
+    )
     if (problemaCamara) Text("No se pudo abrir la cámara. Usa el código manual.",
         color = MaterialTheme.colorScheme.error)
 }

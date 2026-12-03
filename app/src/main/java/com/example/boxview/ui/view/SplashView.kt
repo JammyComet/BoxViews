@@ -1,5 +1,6 @@
 package com.example.boxview.ui.view
 
+// Pantallas: Presentación inicial y animación de entrada.
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -65,8 +66,10 @@ fun PantallaBienvenida(alFinalizar: () -> Unit) {
         val width = with(density) { maxWidth.toPx() }
         val height = with(density) { maxHeight.toPx() }
         val icons: List<ImageVector> = listOf(
-            Icons.Default.ShoppingCart, Icons.Default.QrCode2,
-            Icons.Default.LocalShipping, Icons.Default.Warehouse
+            Icons.Default.ShoppingCart,
+            Icons.Default.QrCode2,
+            Icons.Default.LocalShipping,
+            Icons.Default.Warehouse
         )
         val origins = listOf(
             (-width * 0.36f) to (-height * 0.25f),
@@ -92,13 +95,20 @@ fun PantallaBienvenida(alFinalizar: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(118.dp)
-                .graphicsLayer { scaleX = boxScale; scaleY = boxScale }
+                .graphicsLayer {
+                    scaleX = boxScale;
+                    scaleY = boxScale
+                }
                 .clip(RoundedCornerShape(28.dp))
                 .background(CAFE),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Inventory2, contentDescription = "Caja BoxView",
-                modifier = Modifier.size(70.dp), tint = Color.White)
+            Icon(
+                Icons.Default.Inventory2,
+                contentDescription = "Caja BoxView",
+                modifier = Modifier.size(70.dp),
+                tint = Color.White
+            )
         }
         Column(
             modifier = Modifier.align(Alignment.Center).offset(y = 126.dp),

@@ -42,14 +42,22 @@ fun CajaLoginNormal(modifier: Modifier = Modifier) {
         val ancho = w * .74f
         val alto = h * .64f
         drawRoundRect(Color(0xFFBE906B), Offset(x, y), Size(ancho, alto), CornerRadius(w * .08f))
-        drawRoundRect(Color(0xFF916547), Offset(x + ancho * .10f, y + alto * .14f),
-            Size(ancho * .80f, alto * .76f), CornerRadius(w * .055f))
+        drawRoundRect(
+            Color(0xFF916547),
+            Offset(x + ancho * .10f, y + alto * .14f),
+            Size(ancho * .80f, alto * .76f),
+            CornerRadius(w * .055f)
+        )
         drawRoundRect(Color(0xFFEED0AB), Offset(x, y - h * .075f),
             Size(ancho, h * .22f), CornerRadius(w * .04f))
         drawRect(Color(0xFFCCA77E), Offset(x + ancho * .43f, y - h * .075f),
             Size(ancho * .14f, h * .22f))
-        drawRoundRect(Color(0xFFF6E6CD), Offset(x + ancho * .31f, y + alto * .40f),
-            Size(ancho * .38f, alto * .20f), CornerRadius(w * .025f))
+        drawRoundRect(
+            Color(0xFFF6E6CD),
+            Offset(x + ancho * .31f, y + alto * .40f),
+            Size(ancho * .38f, alto * .20f),
+            CornerRadius(w * .025f)
+        )
     }
 }
 
@@ -63,12 +71,15 @@ fun AnimacionLoginMascota(alTerminar: () -> Unit) {
     val salto = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        acercar.animateTo(1f, keyframes {
-            durationMillis = 700
+        acercar.animateTo(
+            1f,
+            keyframes {
+                durationMillis = 700
             0f at 0
             1.09f at 540
             1f at 700
-        })
+        }
+        )
         transformacion.animateTo(1f, tween(400))
         coroutineScope {
             launch { caminar.animateTo(1f, tween(1150, easing = FastOutSlowInEasing)) }
