@@ -112,4 +112,4 @@ Conserva el archivo `.jks` y sus contraseñas en un lugar privado. No los incluy
 | La cámara no abre | Concede el permiso de cámara desde Ajustes de Android. |
 | El QR no se reconoce | Comprueba el código, el enfoque y que la etiqueta siga vinculada al producto. |
 
-Para cerrar el entorno local, detén la aplicación, Spring Boot y luego ejecuta `detener.ps1` del backend. No es necesario borrar la base de datos.
+Para cerrar el entorno local, detén la aplicación, Spring Boot y luego ejecuta `detener.ps1` del backend. No es necesario eliminar la base de datos.
